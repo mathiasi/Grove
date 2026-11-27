@@ -1,7 +1,14 @@
 # Grove
 
+[![CI](https://github.com/mathiasi/Grove/actions/workflows/ci.yml/badge.svg)](https://github.com/mathiasi/Grove/actions/workflows/ci.yml)
+
 A Command Palette extension that launches files from a user-defined catalog (Launchy style) and
 shows which git repo, worktree and branch each file lives in.
+
+CI (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests. On a Windows
+runner it runs the Grove.Core tests, builds the extension for x64 and ARM64, and uploads the x64
+build as an artifact. That artifact is an unsigned folder layout you can register with Developer Mode
+on.
 
 - `Grove/` – the Command Palette extension (MSIX-packaged COM server, generated from the
   Command Palette 0.11 "Create extension" template). It uses SDK `Microsoft.CommandPalette.Extensions`
