@@ -16,13 +16,18 @@ public sealed partial class GroveExtension : IExtension, IDisposable
 
     private readonly GroveCommandsProvider _provider = new();
 
+    private int _providerRequests;
+
     public GroveExtension(ManualResetEvent extensionDisposedEvent)
     {
         this._extensionDisposedEvent = extensionDisposedEvent;
+        Grove.Core.GroveLog.Write($"Extension started (process {Environment.ProcessId})");
     }
 
     public object? GetProvider(ProviderType providerType)
     {
+        // Each host-side copy of the extension asks once; more than one request means duplicated rows.
+        Grove.Core.GroveLog.Write($"Command Palette requested the {providerType} provider (request {Interlocked.Increment(ref _providerRequests)})");
         return providerType switch
         {
             ProviderType.Commands => _provider,
@@ -30,5 +35,9 @@ public sealed partial class GroveExtension : IExtension, IDisposable
         };
     }
 
-    public void Dispose() => this._extensionDisposedEvent.Set();
+    public void Dispose()
+    {
+        Grove.Core.GroveLog.Write("Extension disposed by Command Palette");
+        this._extensionDisposedEvent.Set();
+    }
 }

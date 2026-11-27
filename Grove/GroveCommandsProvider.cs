@@ -2,6 +2,7 @@
 // The Microsoft Corporation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
+using System.Threading;
 using Grove.Commands;
 using Grove.Fallbacks;
 using Grove.Pages;
@@ -15,6 +16,7 @@ public partial class GroveCommandsProvider : CommandProvider
     private readonly GroveContext _context;
     private readonly ICommandItem[] _commands;
     private readonly IFallbackCommandItem[] _fallbacks;
+    private int _fallbackRequests;
 
     public GroveCommandsProvider()
     {
@@ -62,7 +64,11 @@ public partial class GroveCommandsProvider : CommandProvider
     public override ICommandItem[] TopLevelCommands() => _commands;
 
     /// <summary>Grove's best matches as rows in Command Palette's main search box.</summary>
-    public override IFallbackCommandItem[] FallbackCommands() => _fallbacks;
+    public override IFallbackCommandItem[] FallbackCommands()
+    {
+        Core.GroveLog.Write($"Command Palette requested the main-box rows (request {Interlocked.Increment(ref _fallbackRequests)})");
+        return _fallbacks;
+    }
 
     public override void Dispose()
     {
