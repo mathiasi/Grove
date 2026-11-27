@@ -72,7 +72,7 @@ Top-level commands in Command Palette:
 | **Grove: Refresh index** | Full rescan in the background. |
 | **Grove: Edit catalog** | Opens grove.json. |
 
-- **Main search box:** without opening the Grove page, typing in Command Palette's main search box shows up to three Grove rows ("Grove: best / 2nd / 3rd match"). They appear when a word you type matches a file name. Enable, disable or reorder them under Command Palette settings → Extensions → Grove.
+- **Main search box:** without opening the Grove page, typing in Command Palette's main search box shows up to three Grove rows ("Grove: best / 2nd / 3rd match"). They appear when a word you type matches a file name. By default Command Palette lists them in a separate "Fallbacks" section and orders that section itself. To mix them into the main results, turn on **Include in global results** for each Grove row under Command Palette settings → Extensions → Grove. You can also disable or reorder them there.
 - **Order:** results are sorted by last launched through Grove. After that come items whose file name matches the query, then the most recently modified.
 - **Same file name in several places:** the title gets the last part of the branch (`Foo.sln · reuseConnection`, `Foo.sln · main` for the main checkout).
 - **Enter:**
