@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using Grove.Core;
 using Grove.Core.Search;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
@@ -69,6 +71,7 @@ internal sealed partial class GroveFallbackItem : FallbackCommandItem
     private readonly FallbackSearch _search;
     private readonly int _rank;
     private readonly object _gate = new();
+    private string? _latestQuery;
 
     public GroveFallbackItem(ItemFactory factory, FallbackSearch search, int rank)
         : base(new NoOpCommand(), $"Grove: {RankNames[Math.Min(rank, RankNames.Length - 1)]} match", $"grove.fallback.{rank + 1}")
@@ -82,19 +85,21 @@ internal sealed partial class GroveFallbackItem : FallbackCommandItem
 
     public override void UpdateQuery(string query)
     {
+        // The host calls this on worker threads, once per keystroke; a call for an older query can
+        // finish after the newest one. Remember the newest and drop results for anything older.
+        Volatile.Write(ref _latestQuery, query);
         var (index, results) = _search.For(query);
         lock (_gate)
         {
-            if (_rank >= results.Count)
+            if (!string.Equals(Volatile.Read(ref _latestQuery), query, StringComparison.Ordinal))
             {
-                Title = string.Empty; // hidden
-                Subtitle = string.Empty;
                 return;
             }
 
-            if (_factory.Create(index, [results[_rank]])[0] is not ListItem item)
+            if (_rank >= results.Count || _factory.Create(index, [results[_rank]])[0] is not ListItem item)
             {
-                Title = string.Empty;
+                SetTitle(string.Empty, query); // hidden
+                Subtitle = string.Empty;
                 return;
             }
 
@@ -103,7 +108,17 @@ internal sealed partial class GroveFallbackItem : FallbackCommandItem
             MoreCommands = item.MoreCommands;
             Icon = item.Icon ?? Icons.Grove;
             Subtitle = item.Subtitle;
-            Title = item.Title;
+            SetTitle(item.Title, query);
         }
+    }
+
+    private void SetTitle(string title, string query)
+    {
+        if (title != Title)
+        {
+            GroveLog.Write($"Main-box row {_rank + 1} for \"{query}\": {(title.Length == 0 ? "(hidden)" : title)}");
+        }
+
+        Title = title;
     }
 }
