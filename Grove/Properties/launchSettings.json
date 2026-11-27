@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "Grove (Package)": {
+      "commandName": "MsixPackage",
+      "doNotLaunchApp": true
+    },
+    "Grove (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
