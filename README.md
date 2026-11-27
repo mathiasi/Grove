@@ -19,8 +19,20 @@ shows which git repo, worktree and branch each file lives in.
 
 ```powershell
 dotnet build Grove.sln -c Debug -p:Platform=x64
-dotnet test Grove.Core.Tests
+dotnet test --project Grove.Core.Tests
 ```
+
+Tests run on Microsoft.Testing.Platform (opted in via `global.json`), which .NET 10's `dotnet test`
+requires for xUnit v3.
+
+## Configuration
+
+`%LOCALAPPDATA%\Grove\grove.json` holds the catalog, skipped folder names and open-with rules.
+It is created with defaults on first run and documented by comments at the top. Grove reloads it
+whenever it is saved. The manifest disables MSIX file-system write virtualization
+(`desktop6:FileSystemWriteVirtualization` + `unvirtualizedResources`) so this is the real folder,
+visible to editors outside the package. That is fine for sideloading but would need justification
+for the Store.
 
 ## Deploy and reload
 
