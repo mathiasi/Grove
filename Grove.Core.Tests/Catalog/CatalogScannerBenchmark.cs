@@ -46,4 +46,58 @@ public class CatalogScannerBenchmark
         TestContext.Current.TestOutputHelper?.WriteLine(summary);
         File.WriteAllText(Path.Combine(Path.GetTempPath(), "grove-bench.txt"), summary);
     }
+
+    [Fact]
+    public void Index_search_and_cache_on_a_real_catalog()
+    {
+        var root = Environment.GetEnvironmentVariable("GROVE_BENCH_ROOT");
+        Assert.SkipWhen(string.IsNullOrEmpty(root), "Set GROVE_BENCH_ROOT to run the index benchmark.");
+
+        var config = new Grove.Core.Config.GroveConfig
+        {
+            Catalog = [new Grove.Core.Config.CatalogEntry { Path = PathUtil.Normalize(root!), Patterns = "*.sln;*.slnx", Depth = 10 }],
+            SkipFolderNames = ["bin", "obj", "node_modules", ".git", ".vs", "packages"],
+        };
+        var lines = new List<string>();
+        var timer = Stopwatch.StartNew();
+        var snapshot = new Grove.Core.Index.IndexBuilder(config, () => Grove.Core.VisualStudio.VsRecentReader.ReadAll()).BuildFull(TestContext.Current.CancellationToken);
+        lines.Add($"full build: {timer.Elapsed.TotalSeconds:F1}s, {snapshot.Items.Count:N0} items, {snapshot.Locations.Count:N0} locations, " +
+            $"{snapshot.Items.Count(i => i.Source == Grove.Core.Index.ItemSource.VisualStudioRecent):N0} from VS recent");
+
+        timer.Restart();
+        var report = Grove.Core.Index.FreshnessChecker.Check(snapshot);
+        lines.Add($"freshness check: {timer.Elapsed.TotalMilliseconds:F1} ms, changes={report.HasChanges}");
+
+        timer.Restart();
+        var search = new Grove.Core.Search.SearchIndex(snapshot);
+        lines.Add($"present (titles/subtitles): {timer.Elapsed.TotalMilliseconds:F0} ms; " +
+            $"{search.Views.Count(v => v.Title.Contains(" · ", StringComparison.Ordinal)):N0} titles needed a suffix");
+
+        foreach (var query in new[] { string.Empty, "d", "devops", "devops main", "platform pipeline", "grove" })
+        {
+            timer.Restart();
+            const int runs = 20;
+            var count = 0;
+            for (var i = 0; i < runs; i++)
+            {
+                count = search.Search(query).Count;
+            }
+
+            lines.Add($"search '{query}': {timer.Elapsed.TotalMilliseconds / runs:F2} ms avg, {count} shown");
+        }
+
+        using var temp = new TempDir();
+        var cache = new Grove.Core.Index.IndexCache(temp.Path);
+        timer.Restart();
+        cache.Save(snapshot);
+        var saveMs = timer.Elapsed.TotalMilliseconds;
+        timer.Restart();
+        var loaded = cache.Load();
+        lines.Add($"cache: {new FileInfo(cache.FilePath).Length / 1024:N0} KB, save {saveMs:F0} ms, load {timer.Elapsed.TotalMilliseconds:F0} ms ({loaded?.Items.Count:N0} items)");
+
+        var sample = search.Search("devops").Take(5).Select(v => $"  {v.Title}  |  {v.Subtitle}  |  [{string.Join(", ", v.Tags)}]");
+        var summary = string.Join(Environment.NewLine, lines.Concat(["sample 'devops':"]).Concat(sample));
+        TestContext.Current.TestOutputHelper?.WriteLine(summary);
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "grove-bench-index.txt"), summary);
+    }
 }

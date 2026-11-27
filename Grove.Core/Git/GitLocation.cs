@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Grove.Core.Git;
 
 public enum WorktreeKind
@@ -29,12 +31,16 @@ public sealed record GitLocation(
     string? ParentRepoName)
 {
     /// <summary>Name of the worktree folder.</summary>
+    [JsonIgnore]
     public string WorktreeName => Path.GetFileName(WorktreeRoot);
 
+    [JsonIgnore]
     public bool IsDetached => Branch is null;
 
+    [JsonIgnore]
     public bool IsSubmodule => ParentRepoName is not null;
 
     /// <summary>The branch, or "detached @ 1a2b3c4".</summary>
+    [JsonIgnore]
     public string BranchDisplay => Branch ?? $"detached @ {DetachedSha}";
 }
