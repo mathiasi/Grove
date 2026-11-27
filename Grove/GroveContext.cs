@@ -21,10 +21,15 @@ internal sealed partial class GroveContext : IDisposable
         Index = new IndexService(GrovePaths.DataDirectory, () => Settings.IncludeVsRecent);
         _tools = new Lazy<Tools>(FindTools, LazyThreadSafetyMode.ExecutionAndPublication);
 
+        var includeVsRecent = Settings.IncludeVsRecent;
         Settings.Changed += (_, _) =>
         {
             EnvironmentChanged?.Invoke(this, EventArgs.Empty);
-            Index.RequestFullRefresh(); // the VS recent toggle changes what is indexed
+            if (Settings.IncludeVsRecent != includeVsRecent)
+            {
+                includeVsRecent = Settings.IncludeVsRecent;
+                Index.RequestFullRefresh(); // the VS recent toggle changes what is indexed
+            }
         };
 
         // A file-type icon finished extracting: list items built with the placeholder must be rebuilt.

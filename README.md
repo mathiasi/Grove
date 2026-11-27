@@ -74,7 +74,8 @@ Top-level commands in Command Palette:
 | **Grove: Refresh index** | Full rescan in the background. |
 | **Grove: Edit catalog** | Opens grove.json. |
 
-- **Main search box:** without opening the Grove page, typing in Command Palette's main search box shows up to three Grove rows ("Grove: best / 2nd / 3rd match"). They appear when a word you type matches a file name. By default Command Palette lists them in a separate "Fallbacks" section and orders that section itself. To mix them into the main results, turn on **Include in global results** for each Grove row under Command Palette settings → Extensions → Grove. You can also disable or reorder them there.
+- **Quickest way in:** give the **Grove** command a hotkey (and/or an alias such as `g`) under Command Palette settings → Extensions → Grove. The hotkey opens Command Palette straight on the Grove page.
+- **Main search box (off by default):** turn on **Show Grove matches in the main search box** in Grove's settings to get up to three Grove rows when you type in Command Palette's main search box. They only appear when a word matches a file name. The rows can't show tags, so their title and subtitle spell out main/worktree and the branch. Command Palette lists them in its "Fallbacks" section and orders that section itself.
 - **Order:** results are sorted by last launched through Grove. After that come items whose file name matches the query, then the most recently modified.
 - **Same file name in several places:** the title gets the last part of the branch (`Foo.sln · reuseConnection`, `Foo.sln · main` for the main checkout).
 - **Enter:**
@@ -85,10 +86,11 @@ Top-level commands in Command Palette:
   If that exact solution is already open in Visual Studio, Grove switches to that window instead of starting another instance. This works through the Running Object Table, so an elevated Visual Studio can't be seen and gets a new instance.
 - **Context menu:** other Visual Studio installations (when there are several), other matching rules, the worktree or folder in Explorer, Terminal or VS Code, copy path, copy branch, and run as administrator for executables and scripts.
 
-The settings page (Command Palette settings → Extensions → Grove) has two settings:
+The settings page (Command Palette settings → Extensions → Grove) has three settings:
 
 - **Include Visual Studio recent solutions:** adds solutions from VS's recent list even outside the catalog folders, plus the same solution in the repo's other worktrees. This is on by default.
 - **Preferred Visual Studio:** which installation opens solutions.
+- **Show Grove matches in the main search box:** off by default, see above.
 
 ## How the index stays fresh
 

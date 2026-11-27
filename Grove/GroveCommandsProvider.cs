@@ -59,15 +59,28 @@ public partial class GroveCommandsProvider : CommandProvider
                 Subtitle = _context.Index.ConfigPath,
             },
         ];
+
+        // Turning the main-box rows on or off: ask Command Palette to re-read our commands and fallbacks.
+        var showInMainSearch = _context.Settings.ShowInMainSearch;
+        _context.Settings.Changed += (_, _) =>
+        {
+            if (_context.Settings.ShowInMainSearch != showInMainSearch)
+            {
+                showInMainSearch = _context.Settings.ShowInMainSearch;
+                Core.GroveLog.Write($"Main-box rows turned {(showInMainSearch ? "on" : "off")}");
+                RaiseItemsChanged();
+            }
+        };
     }
 
     public override ICommandItem[] TopLevelCommands() => _commands;
 
-    /// <summary>Grove's best matches as rows in Command Palette's main search box.</summary>
+    /// <summary>Grove's best matches as rows in Command Palette's main search box, if turned on in Grove's settings.</summary>
     public override IFallbackCommandItem[] FallbackCommands()
     {
-        Core.GroveLog.Write($"Command Palette requested the main-box rows (request {Interlocked.Increment(ref _fallbackRequests)})");
-        return _fallbacks;
+        var show = _context.Settings.ShowInMainSearch;
+        Core.GroveLog.Write($"Command Palette requested the main-box rows (request {Interlocked.Increment(ref _fallbackRequests)}): {(show ? $"{_fallbacks.Length} rows" : "none, turned off in Grove settings")}");
+        return show ? _fallbacks : [];
     }
 
     public override void Dispose()

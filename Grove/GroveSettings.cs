@@ -27,12 +27,19 @@ internal sealed partial class GroveSettings : JsonSettingsManager
         "Which Visual Studio opens .sln and .slnx files when you press Enter.",
         [new ChoiceSetSetting.Choice("Newest installed", NewestValue)]);
 
+    private readonly ToggleSetting _showInMainSearch = new(
+        "showInMainSearch",
+        "Show Grove matches in the main search box",
+        "Adds up to three Grove results to Command Palette's main search (they appear under Fallbacks). Off: open the Grove page, e.g. with a hotkey set under Extensions → Grove.",
+        false);
+
     public GroveSettings(string directory)
     {
         FilePath = Path.Combine(directory, "settings.json");
         _preferredVs.IgnoreUnknownValue = true;
         Settings.Add(_includeVsRecent);
         Settings.Add(_preferredVs);
+        Settings.Add(_showInMainSearch);
         LoadSettings();
         Settings.SettingsChanged += (_, _) =>
         {
@@ -44,6 +51,9 @@ internal sealed partial class GroveSettings : JsonSettingsManager
     public event EventHandler? Changed;
 
     public bool IncludeVsRecent => _includeVsRecent.Value;
+
+    /// <summary>Whether Grove adds rows to Command Palette's main search box.</summary>
+    public bool ShowInMainSearch => _showInMainSearch.Value;
 
     /// <summary>The chosen installation's instance id, or null for the newest.</summary>
     public string? PreferredVsInstanceId =>

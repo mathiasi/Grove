@@ -23,6 +23,7 @@ internal sealed class FallbackSearch
     private string? _lastQuery;
     private SearchIndex? _lastIndex;
     private long _lastHistoryVersion = -1;
+    private bool _lastEnabled;
     private IReadOnlyList<ItemView> _lastResults = [];
 
     public FallbackSearch(GroveContext context) => _context = context;
@@ -32,9 +33,10 @@ internal sealed class FallbackSearch
         query = query?.Trim() ?? string.Empty;
         var index = _context.Index.Search;
         var history = _context.Index.History;
+        var enabled = _context.Settings.ShowInMainSearch;
         lock (_gate)
         {
-            if (query == _lastQuery && ReferenceEquals(index, _lastIndex) && history.Version == _lastHistoryVersion)
+            if (query == _lastQuery && ReferenceEquals(index, _lastIndex) && history.Version == _lastHistoryVersion && enabled == _lastEnabled)
             {
                 return (index, _lastResults);
             }
@@ -42,7 +44,8 @@ internal sealed class FallbackSearch
             _lastQuery = query;
             _lastIndex = index;
             _lastHistoryVersion = history.Version;
-            if (query.Length < MinimumQueryLength)
+            _lastEnabled = enabled;
+            if (!enabled || query.Length < MinimumQueryLength)
             {
                 _lastResults = [];
             }
