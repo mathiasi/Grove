@@ -47,8 +47,17 @@ Add-AppxPackage -Register "Grove\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x
 Then in Command Palette type `Reload` and pick **Reload Command Palette extensions**.
 Command Palette does not notice a re-registered package on its own, so reload after every deploy.
 
-Stop `Grove.exe` before re-registering: the extension process keeps running while Command Palette
-is open and locks its files.
+Stop `Grove.exe` before building or re-registering: the registered package runs straight from
+`Grove\bin\x64\Debug\…`, and the extension process keeps running (locking its DLLs) while Command
+Palette is open. After stopping it, reload extensions in Command Palette.
+
+## Troubleshooting
+
+`%LOCALAPPDATA%\Grove\grove.log` records index refreshes, launches that fell back to starting a new
+process, and for every Visual Studio switch: what the Running Object Table showed, whether the
+solution matched, and which focus step worked. Windows refuses a plain `SetForegroundWindow` from
+the extension process; borrowing Command Palette's input state (`AttachThreadInput`) while it is
+still in front is what succeeds.
 
 To remove it: `Get-AppxPackage Grove | Remove-AppxPackage`.
 
