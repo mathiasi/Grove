@@ -20,6 +20,7 @@ internal sealed partial class RefreshCommand : InvokableCommand
     public override ICommandResult Invoke()
     {
         _context.RefreshTools();
+        Icons.ClearFileIcons();
         _context.Index.RequestFullRefresh();
         return CommandResult.ShowToast("Grove is rescanning the catalog in the background.");
     }

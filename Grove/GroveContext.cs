@@ -13,6 +13,7 @@ internal sealed partial class GroveContext : IDisposable
 {
     private readonly object _gate = new();
     private Lazy<Tools> _tools;
+    private IndexSnapshot? _iconsWarmedFor;
 
     public GroveContext()
     {
@@ -25,6 +26,12 @@ internal sealed partial class GroveContext : IDisposable
             EnvironmentChanged?.Invoke(this, EventArgs.Empty);
             Index.RequestFullRefresh(); // the VS recent toggle changes what is indexed
         };
+
+        // A file-type icon finished extracting: list items built with the placeholder must be rebuilt.
+        Icons.FileIconsChanged += (_, _) => EnvironmentChanged?.Invoke(this, EventArgs.Empty);
+
+        // Warm up one icon per file type in each new snapshot, so they are ready before anyone searches.
+        Index.Changed += (_, _) => WarmUpIcons();
 
         Index.Start();
 
@@ -69,6 +76,25 @@ internal sealed partial class GroveContext : IDisposable
     }
 
     public void Dispose() => Index.Dispose();
+
+    private void WarmUpIcons()
+    {
+        var snapshot = Index.Search.Snapshot;
+        if (ReferenceEquals(snapshot, _iconsWarmedFor))
+        {
+            return;
+        }
+
+        _iconsWarmedFor = snapshot;
+        var seen = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in snapshot.Items)
+        {
+            if (item.Kind == Core.Catalog.ItemKind.File && seen.Add(System.IO.Path.GetExtension(item.Path)))
+            {
+                _ = Icons.ForItem(item.Path, item.Kind);
+            }
+        }
+    }
 
     private static Tools FindTools() => new(
         VsWhere.FindInstallations(),
