@@ -27,12 +27,25 @@ public sealed class SearchIndex
     /// Matching items: most recently launched through Grove first, then (among the rest) items whose
     /// file name contains a query token, then most recently modified.
     /// </summary>
-    public IReadOnlyList<ItemView> Search(string? query, LaunchHistory? history = null, int maxResults = DefaultMaxResults)
+    /// <param name="query">Whitespace-separated tokens.</param>
+    /// <param name="history">Launch history for ordering, or null.</param>
+    /// <param name="maxResults">Cap on the number of results.</param>
+    /// <param name="requireNameMatch">
+    /// Only return items whose file name contains at least one token (used for Command Palette's main
+    /// search box, where a match on some folder in the path alone would be noise).
+    /// </param>
+    public IReadOnlyList<ItemView> Search(string? query, LaunchHistory? history = null, int maxResults = DefaultMaxResults, bool requireNameMatch = false)
     {
         var tokens = Tokenize(query);
         IEnumerable<ItemView> matches = tokens.Length == 0
             ? Views
             : Views.Where(v => Array.TrueForAll(tokens, t => v.Haystack.Contains(t, StringComparison.Ordinal)));
+        if (requireNameMatch)
+        {
+            matches = tokens.Length == 0
+                ? []
+                : matches.Where(v => Array.Exists(tokens, t => v.NameLower.Contains(t, StringComparison.Ordinal)));
+        }
 
         return matches
             .Select(v => (View: v, Launched: history?.LastLaunched(v.Item.Path) ?? DateTime.MinValue))

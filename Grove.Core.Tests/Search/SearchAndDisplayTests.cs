@@ -158,6 +158,23 @@ public class SearchAndDisplayTests
     }
 
     [Fact]
+    public void Name_match_mode_drops_items_that_only_match_on_their_path()
+    {
+        var repo = Repo(@"D:\src\code-tools", "code-tools", WorktreeKind.Main, "main");
+        File(@"D:\src\code-tools\Build.sln", repo);
+        File(@"D:\src\code-tools\VsCodeHelper.sln", repo);
+        var feature = Repo(@"D:\src\foo-wt\feature-x", "foo", WorktreeKind.Linked, "feature-x");
+        File(@"D:\src\foo-wt\feature-x\Foo.sln", feature);
+
+        var index = Build();
+
+        Assert.Equal(2, index.Search("code").Count);
+        Assert.Equal([@"D:\src\code-tools\VsCodeHelper.sln"], index.Search("code", requireNameMatch: true).Select(v => v.Item.Path));
+        Assert.Equal([@"D:\src\foo-wt\feature-x\Foo.sln"], index.Search("foo feature-x", requireNameMatch: true).Select(v => v.Item.Path));
+        Assert.Empty(index.Search(string.Empty, requireNameMatch: true));
+    }
+
+    [Fact]
     public void Results_are_capped()
     {
         for (var i = 0; i < 300; i++)

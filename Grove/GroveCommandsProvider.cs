@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for more information.
 
 using Grove.Commands;
+using Grove.Fallbacks;
 using Grove.Pages;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
@@ -13,6 +14,7 @@ public partial class GroveCommandsProvider : CommandProvider
 {
     private readonly GroveContext _context;
     private readonly ICommandItem[] _commands;
+    private readonly IFallbackCommandItem[] _fallbacks;
 
     public GroveCommandsProvider()
     {
@@ -25,6 +27,13 @@ public partial class GroveCommandsProvider : CommandProvider
 
         var factory = new ItemFactory(_context);
         var editCatalog = new EditCatalogCommand(_context);
+        var fallbackSearch = new FallbackSearch(_context);
+        _fallbacks = new IFallbackCommandItem[FallbackSearch.Rows];
+        for (var rank = 0; rank < FallbackSearch.Rows; rank++)
+        {
+            _fallbacks[rank] = new GroveFallbackItem(factory, fallbackSearch, rank);
+        }
+
         _commands =
         [
             new CommandItem(new SearchPage(_context, factory, editCatalog))
@@ -51,6 +60,9 @@ public partial class GroveCommandsProvider : CommandProvider
     }
 
     public override ICommandItem[] TopLevelCommands() => _commands;
+
+    /// <summary>Grove's best matches as rows in Command Palette's main search box.</summary>
+    public override IFallbackCommandItem[] FallbackCommands() => _fallbacks;
 
     public override void Dispose()
     {
