@@ -25,6 +25,12 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
   </ItemGroup>
 
+  <!-- deploy.ps1 registers the build output folder itself, so the package's assets must be there too
+       (Visual Studio's Deploy builds a separate layout folder that already includes them). -->
+  <ItemGroup>
+    <Content Update="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>

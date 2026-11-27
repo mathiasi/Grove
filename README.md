@@ -38,20 +38,20 @@ for the Store.
 
 ## Deploy and reload
 
-Either deploy from Visual Studio (**Build → Deploy Grove**, x64, Debug), or from a shell:
-
 ```powershell
-dotnet build Grove\Grove.csproj -c Debug -p:Platform=x64
-Get-Process Grove -ErrorAction SilentlyContinue | Stop-Process
-Add-AppxPackage -Register "Grove\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\AppxManifest.xml"
+.\deploy.ps1
 ```
 
-Then in Command Palette type `Reload` and pick **Reload Command Palette extensions**.
-Command Palette does not notice a re-registered package on its own, so reload after every deploy.
+What the script does:
+- Stops `Grove.exe`, which locks its DLLs while Command Palette is open.
+- Builds `Grove\bin\x64\Debug\…`. The registered package runs straight from that folder, so the build updates it in place.
+- Registers the package only the first time, or when `Package.appxmanifest` changed. Pass `-Register` to force it.
 
-Stop `Grove.exe` before building or re-registering: the registered package runs straight from
-`Grove\bin\x64\Debug\…`, and the extension process keeps running (locking its DLLs) while Command
-Palette is open. After stopping it, reload extensions in Command Palette.
+Then:
+- **Rebuilt in place:** in Command Palette type `Reload` and pick **Reload Command Palette extensions**.
+- **Re-registered:** restart Command Palette (Quit from its tray icon, then start it again).
+
+Re-registering while Command Palette runs makes it add another copy of the extension and keep the old one. You'd see several "Grove" entries under Settings → Extensions, and duplicated rows. A restart clears them. Visual Studio's **Build → Deploy** re-registers too.
 
 ## Troubleshooting
 

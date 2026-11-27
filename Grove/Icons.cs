@@ -25,7 +25,8 @@ internal static class Icons
     /// <summary>Raised (on a background thread) when a file-type icon becomes available.</summary>
     public static event EventHandler? FileIconsChanged;
 
-    public static IconInfo Grove { get; } = IconHelpers.FromRelativePath("Assets\\StoreLogo.png");
+    /// <summary>Grove's own icon. An emoji needs no image file and renders in colour in Command Palette.</summary>
+    public static IconInfo Grove { get; } = new("\U0001F333");
 
     public static IconInfo Folder { get; } = new("");
 
