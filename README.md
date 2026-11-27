@@ -51,3 +51,46 @@ Stop `Grove.exe` before re-registering: the extension process keeps running whil
 is open and locks its files.
 
 To remove it: `Get-AppxPackage Grove | Remove-AppxPackage`.
+
+## Using it
+
+Top-level commands in Command Palette:
+
+| Command | What it does |
+|---|---|
+| **Grove** | Search everything indexed. Every word must match the file name, repo, worktree, branch or a folder name, so `foo feature-x` finds Foo.sln in the feature-x worktree. |
+| **Grove: Browse by repo** | Repo → its worktrees (branch, main/worktree) → files. Items outside git are under "Not in git". |
+| **Grove: Refresh index** | Full rescan in the background. |
+| **Grove: Edit catalog** | Opens grove.json. |
+
+- **Order:** results are sorted by last launched through Grove. After that come items whose file name matches the query, then the most recently modified.
+- **Same file name in several places:** the title gets the last part of the branch (`Foo.sln · reuseConnection`, `Foo.sln · main` for the main checkout).
+- **Enter:**
+  - the first matching open-with rule marked `"default": true`
+  - otherwise, for `.sln`/`.slnx`, the preferred Visual Studio
+  - otherwise the Windows default handler.
+
+  If that exact solution is already open in Visual Studio, Grove switches to that window instead of starting another instance. This works through the Running Object Table, so an elevated Visual Studio can't be seen and gets a new instance.
+- **Context menu:** other Visual Studio installations (when there are several), other matching rules, the worktree or folder in Explorer, Terminal or VS Code, copy path, copy branch, and run as administrator for executables and scripts.
+
+The settings page (Command Palette settings → Extensions → Grove) has two settings:
+
+- **Include Visual Studio recent solutions:** adds solutions from VS's recent list even outside the catalog folders, plus the same solution in the repo's other worktrees. This is on by default.
+- **Preferred Visual Studio:** which installation opens solutions.
+
+## How the index stays fresh
+
+- **On first run:** a full scan, done on a below-normal priority thread. It is saved to `%LOCALAPPDATA%\Grove\index.json` and shown immediately on later starts.
+- **When the Grove page opens** (at most every 30 s), a few hundred timestamp reads, about 10 ms:
+  - each worktree's `HEAD`: a branch switch is picked up without a rescan
+  - each worktree's git `index`: checkout, pull, commit or add rescans just that worktree
+  - each repo's `.git\worktrees` folder: new or removed worktrees
+  - each catalog root: a new clone triggers a full rescan.
+- **Full rescan:** every 2 hours, at startup if the cache is older than 6 hours, when grove.json's catalog changes, and on **Refresh**. This catches new untracked files and changes in folders outside git.
+
+There is deliberately no recursive file watcher on the catalog folders. Build output churn in a tree of
+~300k folders would be delivered to Grove only to be thrown away, the watcher buffer overflows during large
+builds, and it would not cover worktrees outside the catalog folders.
+
+On `D:\src` at depth 10 (302k folders, 9,930 items, 382 worktree roots) a full build takes about 10 s warm,
+a page-open check about 10 ms, and a search keystroke under 3 ms.
