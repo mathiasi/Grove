@@ -53,6 +53,9 @@ public sealed class IndexService : IDisposable
 
     public bool IsRefreshing { get; private set; }
 
+    /// <summary>The last grove.json that loaded successfully, or null before the first load.</summary>
+    public GroveConfig? Config => _config;
+
     /// <summary>Problems from the last grove.json load (empty when it is fine).</summary>
     public IReadOnlyList<string> ConfigProblems { get; private set; } = [];
 
