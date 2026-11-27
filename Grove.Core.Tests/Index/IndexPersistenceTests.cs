@@ -78,11 +78,14 @@ public class IndexPersistenceTests
         var history = new LaunchHistory(temp.Path);
         var when = new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc);
 
+        var changes = 0;
+        history.Changed += (_, _) => changes++;
         history.Record(@"D:\src\foo\Foo.sln", when);
         var version = history.Version;
         history.Record(@"D:\src\bar\Bar.sln", when.AddMinutes(5));
 
         Assert.True(history.Version > version);
+        Assert.Equal(2, changes);
         var reloaded = new LaunchHistory(temp.Path);
         reloaded.Load();
         Assert.Equal(when, reloaded.LastLaunched(@"d:\SRC\foo\foo.sln"));

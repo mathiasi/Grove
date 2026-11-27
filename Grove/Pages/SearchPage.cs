@@ -32,6 +32,7 @@ internal sealed partial class SearchPage : DynamicListPage
         ShowDetails = false;
 
         _context.Index.Changed += (_, _) => Update();
+        _context.Index.History.Changed += (_, _) => Update(); // launched items move to the top right away
         _context.EnvironmentChanged += (_, _) => Update();
         Update();
     }

@@ -17,6 +17,9 @@ public sealed class LaunchHistory
 
     public string FilePath { get; }
 
+    /// <summary>Raised after a launch is recorded, so result lists can re-sort.</summary>
+    public event EventHandler? Changed;
+
     /// <summary>Increments on every change, so callers can tell when their sort order is stale.</summary>
     public long Version { get; private set; }
 
@@ -73,5 +76,7 @@ public sealed class LaunchHistory
         {
             // Keep the in-memory value; the next launch tries again.
         }
+
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 }
