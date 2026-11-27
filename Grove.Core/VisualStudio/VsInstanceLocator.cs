@@ -28,20 +28,28 @@ public static unsafe partial class VsInstanceLocator
     private static readonly Guid IidDispatch = new("00020400-0000-0000-C000-000000000046");
 
     /// <summary>All Visual Studio instances that have a solution open.</summary>
-    public static IReadOnlyList<RunningSolution> FindRunning()
+    public static IReadOnlyList<RunningSolution> FindRunning() => FindRunning(null);
+
+    /// <summary>All Visual Studio instances that have a solution open; <paramref name="notes"/> collects what was seen.</summary>
+    public static IReadOnlyList<RunningSolution> FindRunning(List<string>? notes)
     {
         var result = new List<RunningSolution>();
         nint rot = 0, enumerator = 0, bindContext = 0;
+        var entries = 0;
         try
         {
-            if (GetRunningObjectTable(0, out rot) < 0 || CreateBindCtx(0, out bindContext) < 0)
+            var hr = GetRunningObjectTable(0, out rot);
+            if (hr < 0 || CreateBindCtx(0, out bindContext) < 0)
             {
+                notes?.Add($"GetRunningObjectTable failed: 0x{hr:X8}");
                 return result;
             }
 
             // IRunningObjectTable::EnumRunning (slot 9)
-            if (((delegate* unmanaged[Stdcall]<nint, nint*, int>)Vtbl(rot)[9])(rot, &enumerator) < 0)
+            hr = ((delegate* unmanaged[Stdcall]<nint, nint*, int>)Vtbl(rot)[9])(rot, &enumerator);
+            if (hr < 0)
             {
+                notes?.Add($"EnumRunning failed: 0x{hr:X8}");
                 return result;
             }
 
@@ -56,9 +64,10 @@ public static unsafe partial class VsInstanceLocator
                     break;
                 }
 
+                entries++;
                 try
                 {
-                    if (TryReadInstance(rot, bindContext, moniker) is { } running)
+                    if (TryReadInstance(rot, bindContext, moniker, notes) is { } running)
                     {
                         result.Add(running);
                     }
@@ -76,55 +85,125 @@ public static unsafe partial class VsInstanceLocator
             Release(rot);
         }
 
+        notes?.Add($"{entries} ROT entries; open solutions: {(result.Count == 0 ? "none" : string.Join(", ", result.Select(r => $"[{r.ProcessId}] {r.SolutionPath}")))}");
         return result;
     }
 
-    /// <summary>The instance that has <paramref name="solutionPath"/> open, or null.</summary>
+    /// <summary>The instance that has <paramref name="solutionPath"/> open, or null. Logs what it saw.</summary>
     public static RunningSolution? Find(string solutionPath)
     {
         var target = PathUtil.Normalize(solutionPath);
-        return FindRunning().FirstOrDefault(r => PathUtil.Comparer.Equals(r.SolutionPath, target));
+        var notes = new List<string>();
+        var match = FindRunning(notes).FirstOrDefault(r => PathUtil.Comparer.Equals(r.SolutionPath, target));
+        GroveLog.Write($"VS lookup for {target}: {string.Join(" | ", notes)} → {(match is null ? "no match" : $"match in [{match.ProcessId}]")}");
+        return match;
     }
 
-    /// <summary>Restores and brings a window to the front, working around the foreground lock where possible.</summary>
-    public static bool Activate(nint window)
+    /// <summary>True if <paramref name="window"/> is the foreground window.</summary>
+    public static bool IsForeground(nint window) => window != 0 && GetForegroundWindow() == window;
+
+    /// <summary>
+    /// Restores and brings a window to the front. A background process is normally not allowed to
+    /// take the foreground, so this tries, in order: SetForegroundWindow, borrowing the foreground
+    /// thread's input state (AttachThreadInput), and an Alt key tap through SendInput (which makes this
+    /// process the last one to produce input). Each step is logged.
+    /// </summary>
+    public static bool Activate(nint window, string context = "")
     {
         if (window == 0 || !IsWindow(window))
+        {
+            GroveLog.Write($"Activate{context}: window 0x{window:X} is gone");
+            return false;
+        }
+
+        var steps = new List<string> { $"foreground before: {Describe(GetForegroundWindow())}" };
+        if (IsIconic(window))
+        {
+            ShowWindow(window, 9); // SW_RESTORE
+            steps.Add("restored");
+        }
+
+        var ok = TryStep(steps, "SetForegroundWindow", window, () => SetForegroundWindow(window))
+            || TryStep(steps, "AttachThreadInput", window, () => SetForegroundWithAttachedInput(window))
+            || TryStep(steps, "Alt+SetForegroundWindow", window, () =>
+            {
+                TapAlt();
+                return SetForegroundWindow(window);
+            })
+            || TryStep(steps, "SwitchToThisWindow", window, () =>
+            {
+                SwitchToThisWindow(window, true);
+                return true;
+            });
+
+        GroveLog.Write($"Activate{context} 0x{window:X}: {string.Join("; ", steps)} → {(ok ? "foreground" : "NOT foreground")}");
+        return ok;
+    }
+
+    private static bool TryStep(List<string> steps, string name, nint window, Func<bool> step)
+    {
+        var returned = step();
+        var isForeground = GetForegroundWindow() == window;
+        steps.Add($"{name}={returned}/{(isForeground ? "fg" : "not fg")}");
+        return isForeground;
+    }
+
+    private static bool SetForegroundWithAttachedInput(nint window)
+    {
+        var foreground = GetForegroundWindow();
+        var foregroundThread = GetWindowThreadProcessId(foreground, null);
+        var currentThread = GetCurrentThreadId();
+        if (foregroundThread == 0 || foregroundThread == currentThread || !AttachThreadInput(currentThread, foregroundThread, true))
         {
             return false;
         }
 
-        if (IsIconic(window))
-        {
-            ShowWindow(window, 9); // SW_RESTORE
-        }
-
-        if (SetForegroundWindow(window) && GetForegroundWindow() == window)
-        {
-            return true;
-        }
-
-        // A background process may not take the foreground; borrow the foreground thread's input state.
-        var foreground = GetForegroundWindow();
-        var foregroundThread = GetWindowThreadProcessId(foreground, null);
-        var currentThread = GetCurrentThreadId();
-        if (foregroundThread != 0 && foregroundThread != currentThread && AttachThreadInput(currentThread, foregroundThread, true))
+        try
         {
             BringWindowToTop(window);
-            SetForegroundWindow(window);
+            return SetForegroundWindow(window);
+        }
+        finally
+        {
             AttachThreadInput(currentThread, foregroundThread, false);
         }
-
-        if (GetForegroundWindow() == window)
-        {
-            return true;
-        }
-
-        SwitchToThisWindow(window, true);
-        return GetForegroundWindow() == window;
     }
 
-    private static RunningSolution? TryReadInstance(nint rot, nint bindContext, nint moniker)
+    private static void TapAlt()
+    {
+        const ushort VkMenu = 0x12;
+        const uint InputKeyboard = 1;
+        const uint KeyUp = 0x0002;
+        var inputs = stackalloc Input[2];
+        inputs[0] = new Input { Type = InputKeyboard, Data = new InputData { Keyboard = new KeyboardInput { VirtualKey = VkMenu } } };
+        inputs[1] = new Input { Type = InputKeyboard, Data = new InputData { Keyboard = new KeyboardInput { VirtualKey = VkMenu, Flags = KeyUp } } };
+        _ = SendInput(2, inputs, sizeof(Input));
+    }
+
+    private static string Describe(nint window)
+    {
+        if (window == 0)
+        {
+            return "none";
+        }
+
+        uint processId = 0;
+        _ = GetWindowThreadProcessId(window, &processId);
+        string process;
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)processId);
+            process = p.ProcessName;
+        }
+        catch (ArgumentException)
+        {
+            process = "?";
+        }
+
+        return $"0x{window:X} ({process} {processId})";
+    }
+
+    private static RunningSolution? TryReadInstance(nint rot, nint bindContext, nint moniker, List<string>? notes)
     {
         nint namePtr = 0;
 
@@ -147,16 +226,20 @@ public static unsafe partial class VsInstanceLocator
         nint unknown = 0;
 
         // IRunningObjectTable::GetObject (slot 6)
-        if (((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Vtbl(rot)[6])(rot, moniker, &unknown) < 0 || unknown == 0)
+        var getObject = ((delegate* unmanaged[Stdcall]<nint, nint, nint*, int>)Vtbl(rot)[6])(rot, moniker, &unknown);
+        if (getObject < 0 || unknown == 0)
         {
+            notes?.Add($"{name}: GetObject failed 0x{getObject:X8}");
             return null;
         }
 
         nint dte = 0;
         try
         {
-            if (QueryInterface(unknown, IidDispatch, out dte) < 0)
+            var qi = QueryInterface(unknown, IidDispatch, out dte);
+            if (qi < 0)
             {
+                notes?.Add($"{name}: no IDispatch 0x{qi:X8}");
                 return null;
             }
 
@@ -175,6 +258,7 @@ public static unsafe partial class VsInstanceLocator
 
             if (solutionPath.Length == 0)
             {
+                notes?.Add($"{name}: no solution open (or VS did not answer)");
                 return null;
             }
 
@@ -332,6 +416,48 @@ public static unsafe partial class VsInstanceLocator
         public nint Pointer;
         public nint Extra;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint Type;
+        public InputData Data;
+    }
+
+    /// <summary>The INPUT union; the mouse member is the largest, so it sets the size.</summary>
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputData
+    {
+        [FieldOffset(0)]
+        public MouseInput Mouse;
+
+        [FieldOffset(0)]
+        public KeyboardInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint MouseData;
+        public uint Flags;
+        public uint Time;
+        public nint ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput
+    {
+        public ushort VirtualKey;
+        public ushort ScanCode;
+        public uint Flags;
+        public uint Time;
+        public nint ExtraInfo;
+    }
+
+    [LibraryImport("user32.dll")]
+    private static partial uint SendInput(uint count, Input* inputs, int size);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct DispParams

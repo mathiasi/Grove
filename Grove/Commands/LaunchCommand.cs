@@ -1,5 +1,7 @@
+using Grove.Core;
 using Grove.Core.Index;
 using Grove.Core.Launch;
+using Grove.Core.VisualStudio;
 using Microsoft.CommandPalette.Extensions;
 using Microsoft.CommandPalette.Extensions.Toolkit;
 
@@ -50,28 +52,49 @@ internal static class ActionRunner
 
         if (action.Kind == LaunchActionKind.VisualStudio && action.HistoryPath is { } solution && FindOpenSolution(solution) is { } running)
         {
-            // Switch after Command Palette has hidden itself, so its own focus change does not undo ours.
+            // Try now, while Command Palette is still in front: any right to set the foreground that
+            // this process has lasts only until the foreground changes.
+            var window = running.MainWindow;
+            VsInstanceLocator.Activate(window, " (on Enter)");
+
+            // Command Palette hides itself after we return, which can move the focus again; check once more.
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
-                await System.Threading.Tasks.Task.Delay(150).ConfigureAwait(false);
-                Core.VisualStudio.VsInstanceLocator.Activate(running.MainWindow);
+                await System.Threading.Tasks.Task.Delay(300).ConfigureAwait(false);
+                if (!VsInstanceLocator.IsForeground(window))
+                {
+                    VsInstanceLocator.Activate(window, " (after hide)");
+                }
+                else
+                {
+                    GroveLog.Write($"VS window 0x{window:X} still in front after Command Palette hid");
+                }
             });
             return null;
         }
 
-        return Launcher.Start(action.Spec);
+        var error = Launcher.Start(action.Spec);
+        GroveLog.Write($"Started {action.Spec.FileName} {action.Spec.Arguments}{(error is null ? string.Empty : $" — failed: {error}")}");
+        return error;
     }
 
     /// <summary>The VS instance that already has the solution open; gives up after a few seconds if VS is unresponsive.</summary>
-    private static Core.VisualStudio.RunningSolution? FindOpenSolution(string solution)
+    private static RunningSolution? FindOpenSolution(string solution)
     {
-        var lookup = System.Threading.Tasks.Task.Run(() => Core.VisualStudio.VsInstanceLocator.Find(solution));
+        var lookup = System.Threading.Tasks.Task.Run(() => VsInstanceLocator.Find(solution));
         try
         {
-            return lookup.Wait(LookupTimeout) ? lookup.Result : null;
+            if (lookup.Wait(LookupTimeout))
+            {
+                return lookup.Result;
+            }
+
+            GroveLog.Write($"VS lookup for {solution} timed out after {LookupTimeout.TotalSeconds:F0} s");
+            return null;
         }
-        catch (System.AggregateException)
+        catch (System.AggregateException ex)
         {
+            GroveLog.Write($"VS lookup for {solution} failed: {ex.InnerException?.Message}");
             return null;
         }
     }

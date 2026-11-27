@@ -242,6 +242,9 @@ public sealed class IndexService : IDisposable
             {
                 Search = new SearchIndex(next);
                 _cache.Save(next);
+                GroveLog.Write(full || current.IsEmpty
+                    ? $"Full scan: {next.Items.Count:N0} items, {next.Locations.Count:N0} worktrees in {LastFullScanDuration?.TotalSeconds:F1} s"
+                    : $"Incremental update: {next.Items.Count:N0} items, {next.Locations.Count:N0} worktrees");
             }
 
             LastError = null;
@@ -249,6 +252,7 @@ public sealed class IndexService : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             LastError = ex.Message;
+            GroveLog.Write($"Index refresh failed: {ex}");
         }
         finally
         {
