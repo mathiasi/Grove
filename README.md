@@ -4,7 +4,9 @@ A Command Palette extension that launches files from a user-defined catalog (Lau
 shows which git repo, worktree and branch each file lives in.
 
 - `Grove/` – the Command Palette extension (MSIX-packaged COM server, generated from the
-  Command Palette 0.11 "Create extension" template, SDK `Microsoft.CommandPalette.Extensions` 0.9.260303001).
+  Command Palette 0.11 "Create extension" template). It uses SDK `Microsoft.CommandPalette.Extensions`
+  0.12.260812002, which works with Command Palette 0.13 and later. The SDK must not be newer than the
+  installed Command Palette.
 - `Grove.Core/` – catalog scanning, git classification, index, search and open-with rules.
   No Command Palette dependency.
 - `Grove.Core.Tests/` – xUnit tests that build real git repos and worktrees in temp folders.
