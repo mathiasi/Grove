@@ -158,6 +158,55 @@ public class SearchAndDisplayTests
     }
 
     [Fact]
+    public void Labelled_text_always_carries_the_location()
+    {
+        var main = Repo(@"D:\src\grove", "grove", WorktreeKind.Main, "develop");
+        var linked = Repo(@"D:\src\app\.claude\worktrees\mapper-intro-ba8024", "app", WorktreeKind.Linked, "pr/alice/mapper-intro-ba8024");
+        var squad = Repo(@"D:\work\team-app-wt\115", "team-app", WorktreeKind.Linked, "squad/115-error-format");
+        var detached = Repo(@"D:\src\det", "det", WorktreeKind.Linked, null);
+        var sub = Repo(@"D:\src\parent\libs\lib", "lib", WorktreeKind.Main, "main", parent: "parent");
+        File(@"D:\src\grove\Grove.sln", main);
+        File(@"D:\src\app\.claude\worktrees\mapper-intro-ba8024\src\App.slnx", linked);
+        File(@"D:\work\team-app-wt\115\Squad.sln", squad);
+        File(@"D:\src\det\Det.sln", detached);
+        File(@"D:\src\parent\libs\lib\Lib.sln", sub);
+        File(@"D:\tools\Setup.sln", null);
+        _items.Add(new IndexedItem(linked.WorktreeRoot, ItemKind.Folder, Base, linked.WorktreeRoot, 0, ItemSource.Catalog));
+        _items.Add(new IndexedItem(main.WorktreeRoot, ItemKind.Folder, Base, main.WorktreeRoot, 0, ItemSource.Catalog));
+
+        var index = Build();
+        string Title(string path) => ByPath(index, path).LabelledTitle;
+        string Subtitle(string path) => ByPath(index, path).LabelledSubtitle;
+
+        Assert.Equal("Grove.sln · main", Title(@"D:\src\grove\Grove.sln"));
+        Assert.Equal(@"main · develop · grove · D:\src\grove", Subtitle(@"D:\src\grove\Grove.sln"));
+        Assert.Equal("App.slnx · mapper-intro-ba8024", Title(@"D:\src\app\.claude\worktrees\mapper-intro-ba8024\src\App.slnx"));
+        Assert.Equal(@"worktree · pr/alice/mapper-intro-ba8024 · app · D:\src\app\.claude\worktrees\mapper-intro-ba8024\src", Subtitle(@"D:\src\app\.claude\worktrees\mapper-intro-ba8024\src\App.slnx"));
+        Assert.Equal("Squad.sln · 115-error-format", Title(@"D:\work\team-app-wt\115\Squad.sln"));
+        Assert.Equal("Det.sln · detached @ abc1234", Title(@"D:\src\det\Det.sln"));
+        Assert.Equal(@"worktree · detached @ abc1234 · det · D:\src\det", Subtitle(@"D:\src\det\Det.sln"));
+        Assert.Equal(@"main · main · lib (submodule of parent) · D:\src\parent\libs\lib", Subtitle(@"D:\src\parent\libs\lib\Lib.sln"));
+        Assert.Equal("Setup.sln · no git", Title(@"D:\tools\Setup.sln"));
+        Assert.Equal(@"no git · D:\tools", Subtitle(@"D:\tools\Setup.sln"));
+
+        // A worktree folder named after its branch does not repeat itself; the main checkout folder says "main".
+        Assert.Equal("mapper-intro-ba8024", Title(linked.WorktreeRoot));
+        Assert.Equal("grove · main", Title(main.WorktreeRoot));
+    }
+
+    [Fact]
+    public void Labelled_title_keeps_an_existing_disambiguation_suffix()
+    {
+        File(@"D:\src\foo\Foo.sln", Repo(@"D:\src\foo", "foo", WorktreeKind.Main, "main"));
+        File(@"D:\src\foo-wt\x\Foo.sln", Repo(@"D:\src\foo-wt\x", "foo", WorktreeKind.Linked, "feature/x"));
+
+        var index = Build();
+
+        Assert.Equal("Foo.sln · main", ByPath(index, @"D:\src\foo\Foo.sln").LabelledTitle);
+        Assert.Equal("Foo.sln · x", ByPath(index, @"D:\src\foo-wt\x\Foo.sln").LabelledTitle);
+    }
+
+    [Fact]
     public void Name_match_mode_drops_items_that_only_match_on_their_path()
     {
         var repo = Repo(@"D:\src\code-tools", "code-tools", WorktreeKind.Main, "main");

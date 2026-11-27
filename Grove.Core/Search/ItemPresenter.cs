@@ -36,6 +36,15 @@ public sealed class ItemView
     /// <summary>"repo · worktree · branch · folder", or just the folder when not in git.</summary>
     public string Subtitle { get; internal set; }
 
+    /// <summary>
+    /// <see cref="Title"/>, always ending with the location ("· main", "· short-branch", "· no git"),
+    /// for places that cannot show tags (Command Palette's main search box).
+    /// </summary>
+    public string LabelledTitle { get; internal set; } = string.Empty;
+
+    /// <summary>"worktree · branch · repo · folder" (labels first, so they survive truncation), or "no git · folder".</summary>
+    public string LabelledSubtitle { get; internal set; } = string.Empty;
+
     /// <summary>Branch (when in git) and one of "main", "worktree" or "no git".</summary>
     public IReadOnlyList<string> Tags { get; }
 
@@ -64,7 +73,40 @@ public static class ItemPresenter
             Disambiguate(group.ToList());
         }
 
+        foreach (var view in views)
+        {
+            view.LabelledTitle = LabelledTitle(view);
+            view.LabelledSubtitle = LabelledSubtitle(view);
+        }
+
         return views;
+    }
+
+    private static string LabelledTitle(ItemView view)
+    {
+        if (!view.Title.Equals(view.Item.Name, StringComparison.Ordinal))
+        {
+            return view.Title; // already disambiguated with the location
+        }
+
+        var label = view.Location is null ? "no git" : BaseLabel(view);
+
+        // A worktree folder is often named after its branch; "x · x" says nothing.
+        return label.Equals(view.Item.Name, StringComparison.OrdinalIgnoreCase)
+            ? view.Title
+            : $"{view.Title}{Separator}{label}";
+    }
+
+    private static string LabelledSubtitle(ItemView view)
+    {
+        var location = view.Location;
+        if (location is null)
+        {
+            return $"no git{Separator}{view.Item.Folder}";
+        }
+
+        var repo = location.IsSubmodule ? $"{location.RepoName} (submodule of {location.ParentRepoName})" : location.RepoName;
+        return string.Join(Separator, view.LocationTag, location.BranchDisplay, repo, view.Item.Folder);
     }
 
     /// <summary>The last segment of a branch: "pr/alice/main/reuseConnection" → "reuseConnection".</summary>

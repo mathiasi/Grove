@@ -103,12 +103,14 @@ internal sealed partial class GroveFallbackItem : FallbackCommandItem
                 return;
             }
 
+            // Rows here cannot show tags, so the title and subtitle carry the location as text.
             // Title last: the row becomes visible only once its command and details are in place.
+            var view = results[_rank];
             Command = item.Command;
             MoreCommands = item.MoreCommands;
             Icon = item.Icon ?? Icons.Grove;
-            Subtitle = item.Subtitle;
-            SetTitle(item.Title, query);
+            Subtitle = view.LabelledSubtitle;
+            SetTitle(view.LabelledTitle, query);
         }
     }
 
