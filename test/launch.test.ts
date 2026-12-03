@@ -8,6 +8,7 @@ import { planActions } from "../src/core/launch/planner";
 import { startProcess } from "../src/core/launch/process";
 import { quoteWindowsArg, splitPosixCommandLine, windowsCommandLine } from "../src/core/launch/quote";
 import { resolveExecutable } from "../src/core/launch/resolve";
+import { loadMachineTools, MACHINE_TOOLS_MAX_AGE_MS, MachineTools, readMachineTools } from "../src/core/launch/machine";
 import { findTools, Tools } from "../src/core/launch/tools";
 import { expandEnv } from "../src/core/paths";
 import { ItemKind } from "../src/core/scanner";
@@ -460,5 +461,44 @@ describe("starting programs", () => {
   it("reports a program that is not there", async () => {
     const message = await startProcess({ file: "grove-no-such-command-1f2e", args: [] }, { hidden: true });
     expect(message).toMatch(/^Could not start grove-no-such-command-1f2e: ./);
+  });
+});
+
+describe("saved tool lookup", () => {
+  let temp: TempDir;
+  beforeEach(() => {
+    temp = new TempDir();
+  });
+  afterEach(() => temp.dispose());
+
+  const lookup = (builtMs: number): MachineTools => ({
+    builtMs,
+    visualStudios: [vs2026],
+    tools: windowsTools,
+  });
+
+  it("is reused while recent and redone when old, forced or missing", async () => {
+    let detections = 0;
+    const detect = async (now: number) => {
+      detections++;
+      return lookup(now);
+    };
+    const t0 = Date.UTC(2026, 10, 1);
+
+    expect(await loadMachineTools(temp.path, { now: t0, detect })).toEqual(lookup(t0));
+    expect(readMachineTools(temp.path)).toEqual(lookup(t0));
+    expect(await loadMachineTools(temp.path, { now: t0 + 60_000, detect })).toEqual(lookup(t0));
+    expect(detections).toBe(1);
+
+    await loadMachineTools(temp.path, { now: t0 + 60_000, detect, force: true });
+    await loadMachineTools(temp.path, { now: t0 + 60_000 + MACHINE_TOOLS_MAX_AGE_MS, detect });
+    expect(detections).toBe(3);
+  });
+
+  it("ignores a corrupt file", () => {
+    temp.file("tools.json", "{ not json");
+    expect(readMachineTools(temp.path)).toBeNull();
+    temp.file("tools.json", JSON.stringify({ version: 99, builtMs: 1, visualStudios: [], tools: {} }));
+    expect(readMachineTools(temp.path)).toBeNull();
   });
 });
