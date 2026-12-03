@@ -82,7 +82,7 @@ function subtitle(location: GitLocation | undefined, folder: string): string {
   return parts.join(SEPARATOR);
 }
 
-/** The last segment of a branch: "pr/alice/main/reuseConnection" → "reuseConnection". */
+/** The last segment of a branch: "pr/alice/main/fasterSearch" → "fasterSearch". */
 export function shortBranch(branch: string): string {
   const slash = branch.lastIndexOf("/");
   return slash >= 0 && slash < branch.length - 1 ? branch.slice(slash + 1) : branch;

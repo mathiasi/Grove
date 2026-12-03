@@ -64,7 +64,7 @@ describe("titles", () => {
     file("src/foo/Foo.sln", repo("src/foo", "foo", "main", "develop"));
     file(
       "src/foo/.claude/worktrees/elated-x/Foo.sln",
-      repo("src/foo/.claude/worktrees/elated-x", "foo", "linked", "pr/alice/main/reuseConnection"),
+      repo("src/foo/.claude/worktrees/elated-x", "foo", "linked", "pr/alice/main/fasterSearch"),
     );
     file("work/foo-wt/115/Foo.sln", repo("work/foo-wt/115", "foo", "linked", "squad/115-error-format"));
     file("src/foo-det/Foo.sln", repo("src/foo-det", "foo", "linked"));
@@ -72,7 +72,7 @@ describe("titles", () => {
     const index = build();
 
     expect(byPath(index, "src/foo/Foo.sln").title).toBe("Foo.sln · main");
-    expect(byPath(index, "src/foo/.claude/worktrees/elated-x/Foo.sln").title).toBe("Foo.sln · reuseConnection");
+    expect(byPath(index, "src/foo/.claude/worktrees/elated-x/Foo.sln").title).toBe("Foo.sln · fasterSearch");
     expect(byPath(index, "work/foo-wt/115/Foo.sln").title).toBe("Foo.sln · 115-error-format");
     expect(byPath(index, "src/foo-det/Foo.sln").title).toBe("Foo.sln · detached @ abc1234");
   });
@@ -112,7 +112,7 @@ describe("titles", () => {
   });
 
   it.each([
-    ["pr/alice/main/reuseConnection", "reuseConnection"],
+    ["pr/alice/main/fasterSearch", "fasterSearch"],
     ["main", "main"],
     ["claude/brave-turing-1a2b3c", "brave-turing-1a2b3c"],
     ["trailing/", "trailing/"],

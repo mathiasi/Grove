@@ -24,7 +24,7 @@ The earlier PowerToys Command Palette version (C#) is in the git history up to c
 - **Order:** what you last launched through Grove first, then items whose file name matches a
   word you typed, then the most recently modified. At most 200 results are shown.
 - **Title:** the file name. When several results share it, the title adds what tells them
-  apart: the last part of the branch (`Foo.sln · reuseConnection`, `Foo.sln · main` for the main
+  apart: the last part of the branch (`Foo.sln · fasterSearch`, `Foo.sln · main` for the main
   checkout), then the repo, the worktree folder or the folder.
 - **Subtitle:** repo · worktree (when its folder name differs from the repo) · branch · folder.
   Outside git, just the folder.
