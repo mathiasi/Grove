@@ -34,9 +34,29 @@ jobs:
       - name: Lint (ESLint + Prettier)
         run: npm run lint
 
+      # The Rust helper (rust/) is Windows-only; the runner already has rustup and cargo.
+      - name: Rust target
+        if: runner.os == 'Windows'
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Rustfmt and Clippy (Rust helper)
+        if: runner.os == 'Windows'
+        working-directory: rust
+        run: |
+          cargo fmt --check
+          cargo clippy --target x86_64-pc-windows-msvc -- -D warnings
+
       # ray build also generates raycast-env.d.ts, which the type check below needs.
+      # On Windows it compiles the Rust helper too.
       - name: Build extension
+        if: runner.os == 'Windows'
         run: npm run build
+
+      # A dist build on macOS would cross-compile the Rust helper (cargo-xwin and the Windows
+      # SDK). A dev build skips it and still generates its TypeScript definitions.
+      - name: Build extension (without the Rust helper)
+        if: runner.os != 'Windows'
+        run: npx ray build -e dev
 
       - name: Type check (src and tests)
         run: npm run typecheck
