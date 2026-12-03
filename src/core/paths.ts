@@ -52,6 +52,22 @@ export function nameWithoutExtension(p: string): string {
   return ext ? name.slice(0, -ext.length) : name;
 }
 
+/**
+ * An environment variable. Names are case-insensitive on Windows, also in a copy of
+ * process.env (where PATH is usually spelled "Path").
+ */
+export function envValue(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  if (env[name] !== undefined || platform !== "win32") {
+    return env[name];
+  }
+  const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : env[key];
+}
+
 export interface ExpandOptions {
   platform?: NodeJS.Platform;
   env?: NodeJS.ProcessEnv;
@@ -66,17 +82,7 @@ export function expandEnv(p: string, options: ExpandOptions = {}): string {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const home = options.home ?? os.homedir();
-  const lookup = (name: string): string | undefined => {
-    if (env[name] !== undefined) {
-      return env[name];
-    }
-    if (platform === "win32") {
-      // Windows variable names are case-insensitive.
-      const key = Object.keys(env).find((k) => k.toLowerCase() === name.toLowerCase());
-      return key === undefined ? undefined : env[key];
-    }
-    return undefined;
-  };
+  const lookup = (name: string) => envValue(env, name, platform);
 
   let result = p;
   if (result === "~" || result.startsWith("~/") || result.startsWith("~\\")) {
