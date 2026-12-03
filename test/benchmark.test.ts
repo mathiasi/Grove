@@ -8,6 +8,7 @@ import { readVsRecent } from "../src/core/vs/recent";
 import { TempDir } from "./helpers/temp";
 import { normalize } from "../src/core/paths";
 import { CatalogScanner } from "../src/core/scanner";
+import { SearchIndex } from "../src/core/search";
 
 /**
  * Opt-in timings against a real catalog folder:
@@ -59,6 +60,19 @@ describe.runIf(root)("benchmark on a real catalog", () => {
           `(${(fs.statSync(store.filePath).size / 1e6).toFixed(1)} MB), freshness check ${checkMs.toFixed(1)} ms`,
       );
       expect(hasChanges(report)).toBe(false);
+
+      t = performance.now();
+      const index = new SearchIndex(loaded);
+      const presentMs = performance.now() - t;
+      const queries = ["s", "so", "sol", "solu", "sln main", "a b", "worktree feature", "zzzz-no-match"];
+      const times = queries.map((q) => {
+        const start = performance.now();
+        index.search(q);
+        return performance.now() - start;
+      });
+      console.log(
+        `search: present ${presentMs.toFixed(0)} ms; per query ${Math.min(...times).toFixed(1)}–${Math.max(...times).toFixed(1)} ms`,
+      );
     } finally {
       temp.dispose();
     }
