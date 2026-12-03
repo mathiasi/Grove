@@ -8,8 +8,10 @@ export class TempDir {
   readonly path: string;
 
   constructor() {
-    // realpath: on macOS the temp folder is a symlink (/var → /private/var), and git reports real paths.
-    const base = path.join(fs.realpathSync(os.tmpdir()), "grove-tests");
+    // Git reports real paths, and the temp folder may not be one: on macOS it is a symlink
+    // (/var → /private/var), and on Windows it can contain 8.3 short names (C:\Users\RUNNER~1).
+    // Only the native realpath expands short names.
+    const base = path.join(fs.realpathSync.native(os.tmpdir()), "grove-tests");
     fs.mkdirSync(base, { recursive: true });
     this.path = path.join(base, randomBytes(6).toString("hex"));
     fs.mkdirSync(this.path);

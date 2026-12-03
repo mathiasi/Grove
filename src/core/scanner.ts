@@ -5,7 +5,7 @@ import { CatalogEntry } from "./config";
 import { GitClassifier } from "./git/classifier";
 import { hasDotGit, isDirectory } from "./git/files";
 import { listWorktrees } from "./git/worktrees";
-import { isSameOrUnder, normalize, pathKey } from "./paths";
+import { isSameOrUnder, normalize, pathKey, realPath } from "./paths";
 import { PatternList } from "./patterns";
 
 export type ItemKind = "file" | "folder";
@@ -75,11 +75,11 @@ export class CatalogScanner {
     const started = performance.now();
     const result = new ScanResult();
     for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      if (!isDirectory(entry.path)) {
-        result.missingPaths.push(entry.path);
+      if (!isDirectory(entries[i].path)) {
+        result.missingPaths.push(entries[i].path);
         continue;
       }
+      const entry = spelledLikeGit(entries[i]);
       const walk = new EntryWalk(this, entry, i, result);
       // A catalog folder may itself sit inside a worktree.
       const startRoot = hasDotGit(entry.path) ? undefined : this.classifier.classify(entry.path)?.worktreeRoot;
@@ -96,7 +96,7 @@ export class CatalogScanner {
     const result = new ScanResult();
     const root = normalize(worktreeRoot);
     if (isDirectory(root)) {
-      await new EntryWalk(this, entry, entryIndex, result).walk([
+      await new EntryWalk(this, spelledLikeGit(entry), entryIndex, result).walk([
         { dir: root, levelsLeft: entry.depth, worktreeRoot: root, isStart: true },
       ]);
     } else {
@@ -115,6 +115,16 @@ export class CatalogScanner {
   isSkipped(name: string): boolean {
     return this.skip.has(name.toLowerCase());
   }
+}
+
+/**
+ * The entry with its folder and excludes spelled the way git spells paths. Git records where each
+ * worktree is with links resolved (and, on Windows, short names expanded), so a catalog folder
+ * reached through a link or a short name would otherwise be walked once under each spelling,
+ * and every item in it found twice.
+ */
+function spelledLikeGit(entry: CatalogEntry): CatalogEntry {
+  return { ...entry, path: realPath(entry.path), exclude: entry.exclude.map(realPath) };
 }
 
 interface Task {

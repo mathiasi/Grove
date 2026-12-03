@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
@@ -18,6 +19,18 @@ export function samePath(a: string, b: string): boolean {
 /** Full path with the platform's separators and no trailing separator (except for a root). */
 export function normalize(p: string): string {
   return path.resolve(p);
+}
+
+/**
+ * The path as git writes it: links (symlinks, junctions) resolved and, on Windows, 8.3 short
+ * names expanded. The path as given when it does not exist or cannot be read.
+ */
+export function realPath(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return p;
+  }
 }
 
 /** Resolves `p` against `base` when it is relative, then normalizes it. */

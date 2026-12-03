@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CatalogEntry, FolderResults } from "../src/core/config";
@@ -132,6 +133,24 @@ describe("CatalogScanner", () => {
     expect(rootOf("catalog/foo/.claude/worktrees/x/src/Foo.sln")).toBe(git.path("catalog/foo/.claude/worktrees/x"));
     expect(samePath(rootOf("elsewhere/foo-outside/src/Foo.sln")!, git.path("elsewhere/foo-outside"))).toBe(true);
     expect(rootOf("catalog/plain/Plain.sln")).toBeUndefined();
+    expect(result.roots).toHaveLength(4);
+  });
+
+  it("finds each item once when the catalog folder is reached through a link", async () => {
+    buildStandardLayout();
+    // Git records worktree locations with links resolved. A junction needs no admin rights on Windows.
+    fs.symlinkSync(git.path("catalog"), git.path("linked"), process.platform === "win32" ? "junction" : "dir");
+
+    const result = await scan(entry("linked", "*.sln", 3, "none", "linked/plain"));
+
+    expect(files(result)).toEqual(
+      sorted([
+        "catalog/foo-wt/y/src/Foo.sln",
+        "catalog/foo/.claude/worktrees/x/src/Foo.sln",
+        "catalog/foo/src/Foo.sln",
+        "elsewhere/foo-outside/src/Foo.sln",
+      ]),
+    );
     expect(result.roots).toHaveLength(4);
   });
 
