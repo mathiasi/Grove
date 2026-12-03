@@ -1,22 +1,2 @@
-# Build output
-bin/
-obj/
-AppPackages/
-BundleArtifacts/
-*.msix
-*.appx
-*.msixbundle
-
-# Visual Studio
-.vs/
-*.user
-*.suo
-
-# Test results
-TestResults/
-
 # Local tool settings
 .claude/settings.local.json
-
-# Note: Properties/launchSettings.json and *.pubxml are deliberately NOT ignored;
-# the Windows App SDK needs them to deploy the extension.
