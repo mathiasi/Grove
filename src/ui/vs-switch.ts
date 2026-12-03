@@ -37,9 +37,7 @@ export async function switchToOpenSolution(solution: string): Promise<number | u
 export async function keepInFront(window: number): Promise<void> {
   try {
     const notes = await ensure_foreground(window);
-    if (notes) {
-      groveLog().write(`VS window ${window}: ${notes}`);
-    }
+    groveLog().write(`VS window ${window} after Raycast hid: ${notes || "in front"}`);
   } catch (error) {
     groveLog().error(`Keeping VS window ${window} in front failed`, error);
   }

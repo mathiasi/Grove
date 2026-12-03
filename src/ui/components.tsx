@@ -6,11 +6,12 @@ import { planActions } from "../core/launch/planner";
 import { ItemView } from "../core/present";
 import { openConfigFile } from "./grove";
 import { runAction } from "./run";
+import { Grove } from "./useGrove";
 
 const windows = process.platform === "win32";
 
 /** ⌘⇧key on macOS, Ctrl+Shift+key on Windows. */
-function shortcut(key: Keyboard.KeyEquivalent): Keyboard.Shortcut {
+export function shortcut(key: Keyboard.KeyEquivalent): Keyboard.Shortcut {
   return { macOS: { modifiers: ["cmd", "shift"], key }, Windows: { modifiers: ["ctrl", "shift"], key } };
 }
 
@@ -42,18 +43,26 @@ export function ItemRow(props: {
   rules: readonly OpenWithRule[];
   environment: LaunchEnvironment;
   common: ReactNode;
+  /** Instead of the search title and subtitle, e.g. when browsing one worktree. */
+  title?: string;
+  subtitle?: string;
+  keywords?: string[];
+  /** The main/worktree tag; off where every row is in the same worktree. */
+  showLocation?: boolean;
 }) {
   const { view } = props;
+  const title = props.title ?? view.title;
   const actions = planActions(launchContext(view.item, view.location), props.rules, props.environment);
   return (
     <List.Item
       id={view.item.path}
-      title={view.title}
-      subtitle={view.subtitle}
+      title={title}
+      subtitle={props.subtitle ?? view.subtitle}
+      keywords={props.keywords}
       icon={{ fileIcon: view.item.path }}
-      accessories={accessories(view)}
+      accessories={accessories(view, props.showLocation ?? true)}
       actions={
-        <ActionPanel title={view.title}>
+        <ActionPanel title={title}>
           <ActionPanel.Section>
             {actions.map((action, i) => (
               <PlannedAction key={i} action={action} />
@@ -73,7 +82,7 @@ export function ItemRow(props: {
   );
 }
 
-function PlannedAction({ action }: { action: LaunchAction }) {
+export function PlannedAction({ action }: { action: LaunchAction }) {
   const icon = ICONS[action.kind];
   const shortcut = SHORTCUTS[action.kind];
   if (action.copyText !== undefined) {
@@ -82,12 +91,15 @@ function PlannedAction({ action }: { action: LaunchAction }) {
   return <Action title={action.title} icon={icon} shortcut={shortcut} onAction={() => runAction(action)} />;
 }
 
-function accessories(view: ItemView): List.Item.Accessory[] {
+function accessories(view: ItemView, showLocation: boolean): List.Item.Accessory[] {
   const result: List.Item.Accessory[] = [];
   if (view.item.source === "vsRecent") {
     result.push({ icon: Icon.Clock, tooltip: "In Visual Studio's recent list" });
   }
   const repo = view.location?.repoName;
+  if (!showLocation) {
+    return result;
+  }
   if (view.locationTag === "main") {
     result.push({ tag: { value: "main", color: Color.Green }, tooltip: `The main checkout of ${repo}` });
   } else if (view.locationTag === "worktree") {
@@ -140,4 +152,42 @@ export function ProblemsSection({ problems, common }: { problems: string[]; comm
       ))}
     </List.Section>
   );
+}
+
+/** What an empty list says: indexing, no index, an empty catalog, or no matches. */
+export function GroveEmptyView({ grove, noMatches, common }: { grove: Grove; noMatches: string; common: ReactNode }) {
+  const actions = (
+    <ActionPanel>
+      <Action title="Edit Catalog" icon={Icon.Pencil} onAction={() => void openConfigFile()} />
+      {common}
+    </ActionPanel>
+  );
+  if (grove.snapshot === null) {
+    return grove.isLoading ? (
+      <List.EmptyView
+        icon={Icon.Tree}
+        title="Indexing your catalog…"
+        description="The first scan can take a little while."
+        actions={actions}
+      />
+    ) : (
+      <List.EmptyView
+        icon={Icon.Warning}
+        title="There is no index yet"
+        description="Fix grove.json, then refresh."
+        actions={actions}
+      />
+    );
+  }
+  if (grove.snapshot.items.length === 0) {
+    return (
+      <List.EmptyView
+        icon={Icon.Tree}
+        title="Nothing in your catalog yet"
+        description="Add folders and file patterns to grove.json."
+        actions={actions}
+      />
+    );
+  }
+  return <List.EmptyView icon={Icon.MagnifyingGlass} title={noMatches} actions={actions} />;
 }
