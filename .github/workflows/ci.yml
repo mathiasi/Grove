@@ -15,31 +15,53 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build and test
-    runs-on: windows-latest
+    name: Lint, build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-node@v7
         with:
-          dotnet-version: 10.0.x
+          node-version: 24
+          cache: npm
 
-      # Grove.Core tests build real git repos and worktrees in temp folders (git is on the runner).
-      # Tests that need a running Visual Studio or a local benchmark folder skip themselves.
-      - name: Test Grove.Core
-        run: dotnet test --project Grove.Core.Tests -c Release
+      - run: npm ci
 
-      - name: Build extension (x64)
-        run: dotnet build Grove/Grove.csproj -c Release -p:Platform=x64
+      - name: Lint (ESLint + Prettier)
+        run: npm run lint
 
-      - name: Build extension (ARM64)
-        run: dotnet build Grove/Grove.csproj -c Release -p:Platform=ARM64
+      # The Rust helper (rust/) is Windows-only; the runner already has rustup and cargo.
+      - name: Rust target
+        if: runner.os == 'Windows'
+        run: rustup target add x86_64-pc-windows-msvc
 
-      # Unsigned loose-file layout: register it with Developer Mode on
-      # (Add-AppxPackage -Register <folder>\AppxManifest.xml).
-      - name: Upload x64 build
-        uses: actions/upload-artifact@v7
-        with:
-          name: Grove-x64
-          path: Grove/bin/x64/Release/net10.0-windows10.0.26100.0/win-x64/
-          if-no-files-found: error
+      - name: Rustfmt and Clippy (Rust helper)
+        if: runner.os == 'Windows'
+        working-directory: rust
+        run: |
+          cargo fmt --check
+          cargo clippy --target x86_64-pc-windows-msvc -- -D warnings
+
+      # ray build also generates raycast-env.d.ts, which the type check below needs.
+      # On Windows it compiles the Rust helper too.
+      - name: Build extension
+        if: runner.os == 'Windows'
+        run: npm run build
+
+      # A dist build on macOS would cross-compile the Rust helper (cargo-xwin and the Windows
+      # SDK). A dev build skips it and still generates its TypeScript definitions.
+      - name: Build extension (without the Rust helper)
+        if: runner.os != 'Windows'
+        run: npx ray build -e dev
+
+      - name: Type check (src and tests)
+        run: npm run typecheck
+
+      # The tests build real git repos, worktrees and submodules in temp folders
+      # (git is on the runner) with an isolated git config.
+      - name: Test
+        run: npm test

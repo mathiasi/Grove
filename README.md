@@ -2,116 +2,174 @@
 
 [![CI](https://github.com/mathiasi/Grove/actions/workflows/ci.yml/badge.svg)](https://github.com/mathiasi/Grove/actions/workflows/ci.yml)
 
-A Command Palette extension that launches files from a user-defined catalog (Launchy style) and
-shows which git repo, worktree and branch each file lives in.
+A [Raycast](https://www.raycast.com) extension for Windows and macOS that finds files across a
+catalog of folders you choose (Launchy style) and shows which git repo, worktree and branch each
+one is in. Built for people who keep many repos and many worktrees of each: `foo feature-x`
+finds `Foo.sln` in the feature-x worktree, and Enter opens it, or switches to the Visual Studio
+that already has it open.
 
-CI (`.github/workflows/ci.yml`) runs on every push to `main` and on pull requests. On a Windows
-runner it runs the Grove.Core tests, builds the extension for x64 and ARM64, and uploads the x64
-build as an artifact. That artifact is an unsigned folder layout you can register with Developer Mode
-on.
+The earlier PowerToys Command Palette version (C#) is in the git history up to commit `1f1151b`.
 
-- `Grove/` – the Command Palette extension (MSIX-packaged COM server, generated from the
-  Command Palette 0.11 "Create extension" template). It uses SDK `Microsoft.CommandPalette.Extensions`
-  0.12.260812002, which works with Command Palette 0.13 and later. The SDK must not be newer than the
-  installed Command Palette.
-- `Grove.Core/` – catalog scanning, git classification, index, search and open-with rules.
-  No Command Palette dependency.
-- `Grove.Core.Tests/` – xUnit tests that build real git repos and worktrees in temp folders.
+## Commands
 
-## Prerequisites
+| Command                  | What it does                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Search Grove**         | Search everything indexed. Every word must appear in the file name, repo, worktree, branch or a folder name. Give it a hotkey in Raycast's settings. |
+| **Browse Grove by Repo** | Repos, then a repo's worktrees (main checkout first, with branches), then the items in one worktree. Items outside git are under **Not in git**.     |
+| **Refresh Grove Index**  | A full rescan. Raycast also runs it in the background every two hours.                                                                               |
+| **Edit Grove Catalog**   | Opens `grove.json`.                                                                                                                                  |
 
-- .NET 10 SDK, Windows SDK 10.0.26100, git on PATH (tests use it).
-- **Developer Mode** on: Settings → System → For developers → Developer Mode.
-  Registering an unsigned, loose-file package needs it.
+### Results
 
-## Build and test
+- **Order:** what you last launched through Grove first, then items whose file name matches a
+  word you typed, then the most recently modified. At most 200 results are shown.
+- **Title:** the file name. When several results share it, the title adds what tells them
+  apart: the last part of the branch (`Foo.sln · fasterSearch`, `Foo.sln · main` for the main
+  checkout), then the repo, the worktree folder or the folder.
+- **Subtitle:** repo · worktree (when its folder name differs from the repo) · branch · folder.
+  Outside git, just the folder.
+- **Tags:** `main` (green) for the main checkout, `worktree` (blue) for a linked worktree. A clock
+  marks solutions that come from Visual Studio's recent list.
+- Problems in `grove.json` are listed above the results, with the line and column.
 
-```powershell
-dotnet build Grove.sln -c Debug -p:Platform=x64
-dotnet test --project Grove.Core.Tests
+### Enter and the other actions
+
+Enter runs the first of these that applies:
+
+1. the first matching open-with rule marked `"default": true`;
+2. for `.sln` and `.slnx`: the preferred Visual Studio (Windows) or Rider (macOS, when installed).
+   On Windows, if a running Visual Studio already has that solution open, Grove brings that
+   window to the front instead of starting another instance;
+3. otherwise the file opens the way the OS opens it.
+
+The action panel (Ctrl+K / ⌘K) also has:
+
+| Action                                                     | Windows      | macOS |
+| ---------------------------------------------------------- | ------------ | ----- |
+| Other Visual Studio installations, other matching rules    |              |       |
+| Open worktree (or folder) in Explorer / Finder             | Ctrl+Shift+E | ⌘⇧E   |
+| Open Terminal there (Windows Terminal / Terminal)          | Ctrl+Shift+T | ⌘⇧T   |
+| Open the worktree (or folder) in VS Code                   | Ctrl+Shift+V | ⌘⇧V   |
+| Copy path                                                  | Alt+Shift+C  | ⌘⌃C   |
+| Copy branch name                                           | Ctrl+Shift+B | ⌘⇧B   |
+| Run as administrator (`.exe .com .bat .cmd .ps1`, Windows) | Ctrl+Shift+A |       |
+| Show the file in Explorer / Finder                         | Ctrl+Shift+R | ⌘⇧R   |
+| Refresh the index                                          | Ctrl+R       | ⌘R    |
+| Edit the catalog                                           | Ctrl+E       | ⌘E    |
+
+Visual Studio switching goes through the Running Object Table, so a Visual Studio that runs
+elevated (as administrator) can't be seen, and gets a new instance instead.
+
+### Preferences
+
+In Raycast's settings → Extensions → Grove:
+
+- **Visual Studio** (Windows): also list the solutions in Visual Studio's recent list, even
+  outside the catalog folders, plus the same solution in the repo's other worktrees. On by default.
+- **Preferred Visual Studio** (Windows): which installation opens solutions: `newest`, a major
+  version such as `18`, or an installation's instanceId.
+
+## The catalog: grove.json
+
+`grove.json` sits in Grove's data folder, which Raycast gives each extension:
+`%LOCALAPPDATA%\Raycast\extensions\grove` on Windows, Raycast's support folder on macOS. It is
+created with comments and defaults the first time Grove runs; **Edit Grove Catalog** opens it.
+Changes are picked up the next time Grove opens.
+
+```jsonc
+{
+  "catalog": [
+    {
+      "path": "D:\\src", // folder to scan; ~ and %VAR% (Windows) or $VAR (macOS) work
+      "patterns": "*.sln;*.slnx", // file patterns separated by ';' or ','
+      "depth": 10, // folder levels to descend; restarts at every worktree root
+      "folders": "repoRoots", // "none" | "repoRoots" (each checkout) | "all" (every folder)
+      "exclude": [], // full paths to leave out, with everything below them
+    },
+  ],
+  "skipFolderNames": ["bin", "obj", "node_modules", ".git", ".vs", "packages"],
+  "openWith": [
+    {
+      "pattern": "*.code-workspace", // file patterns, as in the catalog
+      "name": "Open in VS Code", // optional; defaults to "Open with <command>"
+      "command": "code", // found on PATH; environment variables work
+      "args": "\"{path}\"", // passed as written (split like a shell on macOS)
+      "workingDir": "{worktree}", // optional; defaults to {dir}
+      "default": true, // replaces Enter for matching files
+    },
+  ],
+}
 ```
 
-Tests run on Microsoft.Testing.Platform (opted in via `global.json`), which .NET 10's `dotnet test`
-requires for xUnit v3.
+Placeholders in `command`, `args` and `workingDir`: `{path}` `{dir}` `{worktree}` `{name}`
+`{repo}` `{branch}`. Outside git, `{worktree}` is the item's folder and `{repo}` and `{branch}`
+are empty. Comments and trailing commas are allowed; an unknown property or a wrong type is
+reported with its line and column.
 
-## Configuration
-
-`%LOCALAPPDATA%\Grove\grove.json` holds the catalog, skipped folder names and open-with rules.
-It is created with defaults on first run and documented by comments at the top. Grove reloads it
-whenever it is saved. The manifest disables MSIX file-system write virtualization
-(`desktop6:FileSystemWriteVirtualization` + `unvirtualizedResources`) so this is the real folder,
-visible to editors outside the package. That is fine for sideloading but would need justification
-for the Store.
-
-## Deploy and reload
-
-```powershell
-.\deploy.ps1
-```
-
-What the script does:
-- Stops `Grove.exe`, which locks its DLLs while Command Palette is open.
-- Builds `Grove\bin\x64\Debug\…`. The registered package runs straight from that folder, so the build updates it in place.
-- Registers the package only the first time, or when `Package.appxmanifest` changed. Pass `-Register` to force it.
-
-Then:
-- **Rebuilt in place:** in Command Palette type `Reload` and pick **Reload Command Palette extensions**.
-- **Re-registered:** restart Command Palette (Quit from its tray icon, then start it again).
-
-Re-registering while Command Palette runs makes it add another copy of the extension and keep the old one. You'd see several "Grove" entries under Settings → Extensions, and duplicated rows. A restart clears them. Visual Studio's **Build → Deploy** re-registers too.
-
-## Troubleshooting
-
-`%LOCALAPPDATA%\Grove\grove.log` records index refreshes, launches that fell back to starting a new
-process, and for every Visual Studio switch: what the Running Object Table showed, whether the
-solution matched, and which focus step worked. Windows refuses a plain `SetForegroundWindow` from
-the extension process; borrowing Command Palette's input state (`AttachThreadInput`) while it is
-still in front is what succeeds.
-
-To remove it: `Get-AppxPackage Grove | Remove-AppxPackage`.
-
-## Using it
-
-Top-level commands in Command Palette:
-
-| Command | What it does |
-|---|---|
-| **Grove** | Search everything indexed. Every word must match the file name, repo, worktree, branch or a folder name, so `foo feature-x` finds Foo.sln in the feature-x worktree. |
-| **Grove: Browse by repo** | Repo → its worktrees (branch, main/worktree) → files. Items outside git are under "Not in git". |
-| **Grove: Refresh index** | Full rescan in the background. |
-| **Grove: Edit catalog** | Opens grove.json. |
-
-- **Quickest way in:** give the **Grove** command a hotkey (and/or an alias such as `g`) under Command Palette settings → Extensions → Grove. The hotkey opens Command Palette straight on the Grove page.
-- **Main search box (off by default):** turn on **Show Grove matches in the main search box** in Grove's settings to get up to three Grove rows when you type in Command Palette's main search box. They only appear when a word matches a file name. The rows can't show tags, so their title and subtitle spell out main/worktree and the branch. Command Palette lists them in its "Fallbacks" section and orders that section itself.
-- **Order:** results are sorted by last launched through Grove. After that come items whose file name matches the query, then the most recently modified.
-- **Same file name in several places:** the title gets the last part of the branch (`Foo.sln · reuseConnection`, `Foo.sln · main` for the main checkout).
-- **Enter:**
-  - the first matching open-with rule marked `"default": true`
-  - otherwise, for `.sln`/`.slnx`, the preferred Visual Studio
-  - otherwise the Windows default handler.
-
-  If that exact solution is already open in Visual Studio, Grove switches to that window instead of starting another instance. This works through the Running Object Table, so an elevated Visual Studio can't be seen and gets a new instance.
-- **Context menu:** other Visual Studio installations (when there are several), other matching rules, the worktree or folder in Explorer, Terminal or VS Code, copy path, copy branch, and run as administrator for executables and scripts.
-
-The settings page (Command Palette settings → Extensions → Grove) has three settings:
-
-- **Include Visual Studio recent solutions:** adds solutions from VS's recent list even outside the catalog folders, plus the same solution in the repo's other worktrees. This is on by default.
-- **Preferred Visual Studio:** which installation opens solutions.
-- **Show Grove matches in the main search box:** off by default, see above.
+Every git worktree of every repo found is indexed too, wherever it lives (worktrees are often
+outside the catalog folder), and the depth count starts again at each worktree root. Grove reads
+git's files directly and never runs git.
 
 ## How the index stays fresh
 
-- **On first run:** a full scan, done on a below-normal priority thread. It is saved to `%LOCALAPPDATA%\Grove\index.json` and shown immediately on later starts.
-- **When the Grove page opens** (at most every 30 s), a few hundred timestamp reads, about 10 ms:
-  - each worktree's `HEAD`: a branch switch is picked up without a rescan
-  - each worktree's git `index`: checkout, pull, commit or add rescans just that worktree
-  - each repo's `.git\worktrees` folder: new or removed worktrees
-  - each catalog root: a new clone triggers a full rescan.
-- **Full rescan:** every 2 hours, at startup if the cache is older than 6 hours, when grove.json's catalog changes, and on **Refresh**. This catches new untracked files and changes in folders outside git.
+- **The first time:** a full scan, saved to `index.json` in the data folder. Later opens show it
+  at once.
+- **Every time Search or Browse opens**, after showing the saved index, a few hundred
+  timestamp reads (about 20 ms):
+  - each worktree's `HEAD`: a branch switch is picked up without a rescan;
+  - each worktree's git `index`: a checkout, pull, commit or add rescans just that worktree;
+  - each repo's `worktrees` folder: new and removed worktrees;
+  - each catalog folder: a new clone triggers a full rescan.
+- **A full rescan:** every two hours in the background, when Grove opens and the index is more
+  than six hours old, when the catalog in `grove.json` changes, and on **Refresh**. It catches
+  new untracked files and changes in folders outside git.
 
-There is deliberately no recursive file watcher on the catalog folders. Build output churn in a tree of
-~300k folders would be delivered to Grove only to be thrown away, the watcher buffer overflows during large
-builds, and it would not cover worktrees outside the catalog folders.
+On a catalog of about 250,000 folders and 340 worktree roots, a full scan takes about 8 s, the
+check on open about 20 ms, and a search keystroke a few milliseconds.
 
-On `D:\src` at depth 10 (302k folders, 9,930 items, 382 worktree roots) a full build takes about 10 s warm,
-a page-open check about 10 ms, and a search keystroke under 3 ms.
+`grove.log`, next to `grove.json`, records scans, failed launches and, for every Visual Studio
+switch, what the Running Object Table showed and which focus step worked.
+
+## Development
+
+Prerequisites:
+
+- Raycast (Windows or macOS) and Node.js 22.22 or later, with git on PATH (the tests use it).
+- Windows, to build the Visual Studio helper in `rust/`: Rust from [rustup](https://rustup.rs)
+  with the `x86_64-pc-windows-msvc` target, and Visual Studio's C++ build tools for the linker.
+  Raycast compiles it as part of the extension build.
+
+```powershell
+npm install
+npm run dev          # build, load into Raycast, rebuild on save
+```
+
+`npm run dev` adds Grove to Raycast for as long as it runs. Then open Raycast's settings →
+Extensions → Grove to give **Search Grove** a hotkey.
+
+| Script               | What it does                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `npm test`           | Vitest. The tests build real repos, worktrees and submodules in temp folders, with an isolated git config. |
+| `npm run lint`       | ESLint and Prettier.                                                                                       |
+| `npm run typecheck`  | TypeScript, sources and tests.                                                                             |
+| `npm run build`      | `ray build` (on Windows this also compiles the Rust helper).                                               |
+| `npm run lint:store` | Raycast's own checks, which include store rules such as the author name.                                   |
+
+Layout:
+
+- `src/core/`: everything that doesn't need Raycast: the `grove.json` parser, git
+  classification, the scanner, the index and its freshness check, search and titles, and the
+  launch planner and process start. Unit-tested.
+- `src/ui/` and `src/*.tsx`: the Raycast commands.
+- `rust/`: the Windows helper that finds the Visual Studio with a solution open and brings it
+  to the front (Raycast's Rust support).
+- `test/`: Vitest tests. `GROVE_BENCH_ROOT=<folder> npx vitest run test/benchmark.test.ts`
+  times a scan of a real folder.
+
+CI (`.github/workflows/ci.yml`) runs lint, build, type check and tests on Windows and macOS for
+every push to `main` and every pull request; on Windows it also runs rustfmt and Clippy on the
+helper.
+
+## License
+
+[MIT](LICENSE)
