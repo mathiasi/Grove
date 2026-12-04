@@ -184,6 +184,22 @@ and mark it ready for review; Grove becomes available in the Store after Raycast
 the PR. Update `CHANGELOG.md` for subsequent Store submissions. If changes are made upstream, run
 `npx @raycast/api@latest pull-contributions` before the next publish.
 
+### Windows tester releases
+
+Tags matching `v*-test.*` build a Windows bundle and attach it to a GitHub prerelease. To publish
+one from the current commit:
+
+```powershell
+git tag v0.1.0-test.1
+git push origin v0.1.0-test.1
+```
+
+Testers can download `grove-windows.rayext` from the repository's
+[Releases page](https://github.com/mathiasi/Grove/releases), extract it to a permanent folder, run
+**Import Extension** in Raycast, and select the extracted folder containing `package.json`. They
+need Raycast but not Node.js, npm or Rust. Imported builds do not update automatically; import a
+newer prerelease to update.
+
 ## License
 
 [MIT](LICENSE)

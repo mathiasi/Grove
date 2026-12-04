@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*-test.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Windows tester prerelease
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Rust target
+        run: rustup target add x86_64-pc-windows-msvc
+
+      - name: Bundle extension
+        run: npx ray bundle --non-interactive --output grove-windows.rayext
+
+      - name: Create GitHub prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" grove-windows.rayext \
+            --title "Grove $GITHUB_REF_NAME" \
+            --prerelease \
+            --notes "Windows tester build. Download and extract grove-windows.rayext, then run Import Extension in Raycast and select the extracted folder containing package.json."
