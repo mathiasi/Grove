@@ -170,6 +170,20 @@ CI (`.github/workflows/ci.yml`) runs lint, build, type check and tests on Window
 every push to `main` and every pull request; on Windows it also runs rustfmt and Clippy on the
 helper.
 
+### Continuous delivery
+
+CD (`.github/workflows/cd.yml`) runs after CI succeeds on `main`. It uses Raycast's official
+publisher to create or update a draft pull request in `raycast/extensions`. Before the first run:
+
+1. Create a classic GitHub personal access token with the `repo` scope.
+2. Add it as the repository secret `RAYCAST_GITHUB_TOKEN` under **Settings → Secrets and variables →
+   Actions**.
+
+The publisher creates or reuses your `raycast-extensions` fork. Complete the draft PR's description
+and mark it ready for review; Grove becomes available in the Store after Raycast approves and merges
+the PR. Update `CHANGELOG.md` for subsequent Store submissions. If changes are made upstream, run
+`npx @raycast/api@latest pull-contributions` before the next publish.
+
 ## License
 
 [MIT](LICENSE)

@@ -4,7 +4,7 @@
   "title": "Grove",
   "description": "Find files across your catalog of folders and see which git repo, worktree and branch each one is in.",
   "icon": "icon.png",
-  "author": "mathiasi",
+  "author": "mathias_immerkaer",
   "license": "MIT",
   "platforms": [
     "Windows",
