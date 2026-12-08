@@ -273,18 +273,34 @@ describe("IndexStore", () => {
     expect(store.load()).toBeNull();
   });
 
-  it("lets one scan hold the lock at a time and takes over a stale one", () => {
+  it("lets one scan hold the lock at a time and takes over one that stopped", () => {
     const dir = temp().path;
     const store = new IndexStore(dir);
     const release = store.tryLock()!;
     expect(release).toBeTypeOf("function");
     expect(store.tryLock()).toBeNull();
+    expect(store.isLocked()).toBe(true);
     release();
+    expect(store.isLocked()).toBe(false);
     expect(store.tryLock()).toBeTypeOf("function");
 
-    const hourAgo = new Date(Date.now() - 60 * 60_000);
-    fs.utimesSync(path.join(dir, "scan.lock"), hourAgo, hourAgo);
+    // Not touched for a minute: the scan that held it was stopped.
+    const minuteAgo = new Date(Date.now() - 60_000);
+    fs.utimesSync(path.join(dir, "scan.lock"), minuteAgo, minuteAgo);
+    expect(store.isLocked()).toBe(false);
     expect(store.tryLock()).toBeTypeOf("function");
+  });
+
+  it("keeps a running scan's lock fresh", async () => {
+    const store = new IndexStore(temp().path);
+    const release = store.tryLock(200, 20)!;
+
+    await new Promise((r) => setTimeout(r, 500));
+
+    expect(store.isLocked(200)).toBe(true);
+    expect(store.tryLock(200)).toBeNull();
+    release();
+    expect(store.isLocked(200)).toBe(false);
   });
 });
 
@@ -329,70 +345,97 @@ describe("refreshIndex", () => {
       path.join(dataDir, "grove.json"),
       JSON.stringify({ catalog: [{ path: git.path("catalog"), patterns, depth: 4, folders: "none" }] }),
     );
+  const quick = (dataDir: string, now?: number) =>
+    refreshIndex(dataDir, { mode: "quick", includeVsRecent: false, ...(now !== undefined ? { now } : {}) });
+  const full = (dataDir: string) => refreshIndex(dataDir, { mode: "full", includeVsRecent: false });
 
-  it("builds and saves the index, then only checks freshness", async () => {
+  it("leaves the first scan to a full refresh, then only checks freshness", async () => {
     git.initRepo("catalog/foo", "Foo.sln");
     const dataDir = git.dir("data");
     writeConfig(dataDir, "*.sln");
 
-    const first = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
-    const second = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    const before = await quick(dataDir);
+    const first = await full(dataDir);
+    const after = await quick(dataDir);
 
+    expect([before.action, before.fullScanDue, before.snapshot]).toEqual(["unchanged", true, null]);
     expect(first.action).toBe("full");
     expect(first.snapshot!.items).toHaveLength(1);
     expect(new IndexStore(dataDir).load()).toEqual(first.snapshot);
-    expect(second.action).toBe("unchanged");
+    expect([after.action, after.fullScanDue]).toEqual(["unchanged", false]);
   });
 
-  it("picks up a new worktree on the next refresh", async () => {
+  it("picks up a new worktree on the next quick refresh", async () => {
     git.initRepo("catalog/foo", "Foo.sln");
     const dataDir = git.dir("data");
     writeConfig(dataDir, "*.sln");
-    await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    await full(dataDir);
 
     git.git("catalog/foo", "worktree", "add", "-q", "../../far/wt", "-b", "wt");
-    const result = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    const result = await quick(dataDir);
 
     expect(result.action).toBe("updated");
     expect(has(result.snapshot!, git.path("far/wt/Foo.sln"))).toBe(true);
+    expect(new IndexStore(dataDir).load()).toEqual(result.snapshot);
   });
 
-  it("rescans with the new patterns after grove.json changes", async () => {
+  it("updates the worktrees first when a full scan is due, and keeps that due", async () => {
+    git.initRepo("catalog/foo", "Foo.sln");
+    const dataDir = git.dir("data");
+    writeConfig(dataDir, "*.sln");
+    const first = await full(dataDir);
+
+    git.git("catalog/foo", "worktree", "add", "-q", "../../far/wt", "-b", "wt");
+    const later = Date.now() + 7 * 60 * 60_000;
+    const updated = await quick(dataDir, later);
+    const again = await quick(dataDir, later);
+
+    expect([updated.action, updated.fullScanDue]).toEqual(["updated", true]);
+    expect(has(updated.snapshot!, git.path("far/wt/Foo.sln"))).toBe(true);
+    // An update is not a full scan: the six hours still count from the full one.
+    expect(updated.snapshot!.fullScanMs).toBe(first.snapshot!.fullScanMs);
+    expect([again.action, again.fullScanDue]).toEqual(["unchanged", true]);
+  });
+
+  it("asks for a full scan when a clone appears in a catalog folder", async () => {
+    git.initRepo("catalog/foo", "Foo.sln");
+    const dataDir = git.dir("data");
+    writeConfig(dataDir, "*.sln");
+    const first = await full(dataDir);
+
+    git.initRepo("catalog/bar", "Bar.sln");
+    const result = await quick(dataDir);
+
+    expect([result.action, result.fullScanDue]).toEqual(["unchanged", true]);
+    expect(result.snapshot).toEqual(first.snapshot);
+    expect(has((await full(dataDir)).snapshot!, git.path("catalog/bar/Bar.sln"))).toBe(true);
+  });
+
+  it("asks for a full scan with the new patterns after grove.json changes", async () => {
     git.initRepo("catalog/foo", "Foo.sln", "Foo.slnx");
     const dataDir = git.dir("data");
     writeConfig(dataDir, "*.sln");
-    await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    await full(dataDir);
 
     writeConfig(dataDir, "*.sln;*.slnx");
-    const result = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    const result = await quick(dataDir);
 
-    expect(result.action).toBe("full");
-    expect(result.snapshot!.items).toHaveLength(2);
+    expect([result.action, result.fullScanDue]).toEqual(["unchanged", true]);
+    expect((await full(dataDir)).snapshot!.items).toHaveLength(2);
   });
 
   it("keeps the saved index and reports the problem when grove.json is broken", async () => {
     git.initRepo("catalog/foo", "Foo.sln");
     const dataDir = git.dir("data");
     writeConfig(dataDir, "*.sln");
-    const good = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    const good = await full(dataDir);
 
     fs.writeFileSync(path.join(dataDir, "grove.json"), "{ broken");
-    const result = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    const result = await quick(dataDir);
 
     expect(result.action).toBe("noConfig");
     expect(result.problems[0]).toMatch(/^grove.json line 1, column 3:/);
     expect(result.snapshot).toEqual(good.snapshot);
-  });
-
-  it("rescans everything when asked, or when the index is over six hours old", async () => {
-    git.initRepo("catalog/foo", "Foo.sln");
-    const dataDir = git.dir("data");
-    writeConfig(dataDir, "*.sln");
-    await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
-
-    expect((await refreshIndex(dataDir, { mode: "full", includeVsRecent: false })).action).toBe("full");
-    const later = Date.now() + 7 * 60 * 60_000;
-    expect((await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false, now: later })).action).toBe("full");
   });
 
   it("leaves a full scan to the command holding the lock", async () => {
@@ -401,7 +444,7 @@ describe("refreshIndex", () => {
     writeConfig(dataDir, "*.sln");
     const release = new IndexStore(dataDir).tryLock()!;
 
-    const result = await refreshIndex(dataDir, { mode: "auto", includeVsRecent: false });
+    const result = await full(dataDir);
     release();
 
     expect(result.action).toBe("locked");

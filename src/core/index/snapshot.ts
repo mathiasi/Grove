@@ -44,10 +44,17 @@ export interface IndexSnapshot {
   locations: Record<string, GitLocation>;
   worktrees: WorktreeStamp[];
   folders: FolderStamp[];
-  /** When it was built (ms since the epoch); 0 for the empty snapshot. */
+  /** When it was built or last updated (ms since the epoch); 0 for the empty snapshot. */
   builtMs: number;
+  /** When the last full scan behind it ran; missing in indexes saved before this was kept. */
+  fullScanMs?: number;
   /** Which config it was built with (see computeFingerprint). */
   configFingerprint: string;
+}
+
+/** When the last full scan behind `snapshot` ran. */
+export function lastFullScan(snapshot: IndexSnapshot): number {
+  return snapshot.fullScanMs ?? snapshot.builtMs;
 }
 
 export function emptySnapshot(): IndexSnapshot {

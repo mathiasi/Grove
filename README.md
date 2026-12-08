@@ -16,7 +16,7 @@ The earlier PowerToys Command Palette version (C#) is in the git history up to c
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Search Grove**         | Search everything indexed. Every word must appear in the file name, repo, worktree, branch or a folder name. Give it a hotkey in Raycast's settings. |
 | **Browse Grove by Repo** | Repos, then a repo's worktrees (main checkout first, with branches), then the items in one worktree. Items outside git are under **Not in git**.     |
-| **Refresh Grove Index**  | A full rescan. Raycast also runs it in the background every two hours.                                                                               |
+| **Refresh Grove Index**  | A full rescan. Run it once to turn on Raycast's background refresh, every two hours.                                                                 |
 | **Edit Grove Catalog**   | Opens `grove.json`.                                                                                                                                  |
 
 ### Results
@@ -120,9 +120,15 @@ git's files directly and never runs git.
   - each worktree's git `index`: a checkout, pull, commit or add rescans just that worktree;
   - each repo's `worktrees` folder: new and removed worktrees;
   - each catalog folder: a new clone triggers a full rescan.
-- **A full rescan:** every two hours in the background, when Grove opens and the index is more
-  than six hours old, when the catalog in `grove.json` changes, and on **Refresh**. It catches
-  new untracked files and changes in folders outside git.
+- **A full rescan:** when Grove opens and the last full rescan is more than six hours old, when
+  the catalog in `grove.json` changes, on **Refresh**, and every two hours in the background. It
+  catches new untracked files and changes in folders outside git.
+
+Full rescans always run in the **Refresh Grove Index** command, in the background: Raycast stops
+a view as soon as its window closes, but lets a command without a view run to the end. An open
+list shows the new index as soon as the rescan saves it. Raycast's two-hourly background
+refresh starts out off. It comes on once you run **Refresh Grove Index** yourself, or when you
+turn it on in that command's settings.
 
 On a catalog of about 250,000 folders and 340 worktree roots, a full scan takes about 8 s, the
 check on open about 20 ms, and a search keystroke a few milliseconds.
