@@ -40,6 +40,7 @@ const windowsTools: Tools = {
   vsCode: "C:\\Code\\Code.exe",
   terminal: "C:\\WindowsApps\\wt.exe",
   powerShell: "C:\\pwsh\\pwsh.exe",
+  fork: "C:\\Fork\\current\\Fork.exe",
 };
 const oneVs: LaunchEnvironment = { platform: "win32", visualStudios: [vs2026], tools: windowsTools };
 const macTools: Tools = {
@@ -47,6 +48,7 @@ const macTools: Tools = {
   terminal: "/System/Applications/Utilities/Terminal.app",
   powerShell: "pwsh",
   rider: "/Applications/Rider.app",
+  fork: "/Applications/Fork.app",
 };
 const mac: LaunchEnvironment = { platform: "darwin", visualStudios: [], tools: macTools };
 
@@ -224,6 +226,10 @@ describe("planning on Windows", () => {
       title: "Open Worktree in VS Code",
       spec: { file: windowsTools.vsCode, args: [worktree] },
     });
+    expect(single(actions, "fork")).toMatchObject({
+      title: "Open Worktree in Fork",
+      spec: { file: windowsTools.fork, args: [worktree], cwd: worktree },
+    });
     expect(single(actions, "copyPath").copyText).toBe(p("src/foo-wt/feature-x/src/App.sln"));
     expect(single(actions, "copyBranch").copyText).toBe("feature/x");
     expect(ofKind(actions, "runAsAdmin")).toEqual([]);
@@ -235,6 +241,7 @@ describe("planning on Windows", () => {
     expect(single(actions, "explorer").title).toBe("Open Folder in Explorer");
     expect(single(actions, "terminal").spec!.args).toEqual(["-d", p("tools/bin")]);
     expect(ofKind(actions, "copyBranch")).toEqual([]);
+    expect(ofKind(actions, "fork")).toEqual([]);
     expect(single(actions, "runAsAdmin")).toMatchObject({
       title: "Run as Administrator",
       spec: { file: p("tools/bin/setup.exe"), admin: true },
@@ -267,8 +274,11 @@ describe("planning on Windows", () => {
   });
 
   it("does not offer missing tools", () => {
-    const actions = planActions(context("src/App.sln"), [], { ...oneVs, tools: { powerShell: "powershell.exe" } });
-    expect([...ofKind(actions, "vsCode"), ...ofKind(actions, "terminal")]).toEqual([]);
+    const actions = planActions(context("src/foo-wt/feature-x/App.sln", linked), [], {
+      ...oneVs,
+      tools: { powerShell: "powershell.exe" },
+    });
+    expect([...ofKind(actions, "vsCode"), ...ofKind(actions, "terminal"), ...ofKind(actions, "fork")]).toEqual([]);
   });
 });
 
@@ -287,12 +297,13 @@ describe("planning on macOS", () => {
     expect(byRule[0].title).toBe("Mine");
   });
 
-  it("opens the worktree in Finder, Terminal and VS Code, and never as administrator", () => {
+  it("opens the worktree in Finder, Terminal, VS Code and Fork, and never as administrator", () => {
     const actions = planActions(context("src/foo-wt/feature-x/tool.exe", linked), [], mac);
     const worktree = p("src/foo-wt/feature-x");
     expect(single(actions, "explorer")).toMatchObject({ title: "Open Worktree in Finder", spec: { file: worktree } });
     expect(single(actions, "terminal").spec).toEqual({ file: worktree, args: [], shell: true, app: macTools.terminal });
     expect(single(actions, "vsCode").spec).toEqual({ file: worktree, args: [], shell: true, app: macTools.vsCode });
+    expect(single(actions, "fork").spec).toEqual({ file: worktree, args: [], shell: true, app: macTools.fork });
     expect(ofKind(actions, "runAsAdmin")).toEqual([]);
   });
 });
@@ -363,10 +374,22 @@ describe("finding programs", () => {
     expect(tools).toEqual({ vsCode: installed, powerShell: "powershell.exe" });
   });
 
+  it("finds Fork in its Velopack folder, else where older installs put it", () => {
+    const env = { LOCALAPPDATA: "C:\\Users\\someone\\AppData\\Local" };
+    const velopack = "C:\\Users\\someone\\AppData\\Local\\Fork\\current\\Fork.exe";
+    const squirrel = "C:\\Users\\someone\\AppData\\Local\\Fork\\Fork.exe";
+    const find = (installed: string[]) =>
+      findTools("win32", { env, resolve: () => undefined, exists: (f) => installed.includes(f) }).fork;
+    expect(find([velopack, squirrel])).toBe(velopack);
+    expect(find([squirrel])).toBe(squirrel);
+    expect(find([])).toBeUndefined();
+  });
+
   it("finds apps in /Applications and ~/Applications on macOS", () => {
     const installed = new Set([
       "/Applications/Visual Studio Code.app",
       "/Users/someone/Applications/Rider.app",
+      "/Users/someone/Applications/Fork.app",
       "/System/Applications/Utilities/Terminal.app",
     ]);
     expect(findTools("darwin", { home: "/Users/someone", exists: (f) => installed.has(f) })).toEqual({
@@ -374,6 +397,7 @@ describe("finding programs", () => {
       terminal: "/System/Applications/Utilities/Terminal.app",
       powerShell: "pwsh",
       rider: "/Users/someone/Applications/Rider.app",
+      fork: "/Users/someone/Applications/Fork.app",
     });
   });
 });

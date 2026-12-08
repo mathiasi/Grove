@@ -60,6 +60,7 @@ export type LaunchActionKind =
   | "explorer"
   | "terminal"
   | "vsCode"
+  | "fork"
   | "runAsAdmin"
   | "copyPath"
   | "copyBranch";

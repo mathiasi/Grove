@@ -14,6 +14,8 @@ export interface Tools {
   powerShell: string;
   /** macOS: Rider.app, which opens .sln and .slnx files. */
   rider?: string;
+  /** The Fork git client: Fork.exe on Windows, Fork.app on macOS. */
+  fork?: string;
 }
 
 export interface FindToolsOptions {
@@ -33,6 +35,7 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
 
   if (platform === "win32") {
     const p = path.win32;
+    const localAppData = envValue(env, "LOCALAPPDATA", platform);
     let vsCode: string | undefined;
     const cmd = resolve("code");
     if (cmd) {
@@ -40,7 +43,6 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
       const exe = p.resolve(p.dirname(cmd), "..", "Code.exe");
       vsCode = exists(exe) ? exe : cmd;
     } else {
-      const localAppData = envValue(env, "LOCALAPPDATA", platform);
       const programFiles = envValue(env, "ProgramFiles", platform);
       vsCode = first([
         ...(localAppData ? [p.join(localAppData, "Programs", "Microsoft VS Code", "Code.exe")] : []),
@@ -48,10 +50,15 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
       ]);
     }
     const terminal = resolve("wt.exe");
+    // Fork 2.x installs with Velopack into Fork\current; older Squirrel installs put Fork.exe in Fork.
+    const fork = localAppData
+      ? first([p.join(localAppData, "Fork", "current", "Fork.exe"), p.join(localAppData, "Fork", "Fork.exe")])
+      : undefined;
     return {
       ...(vsCode ? { vsCode } : {}),
       ...(terminal ? { terminal } : {}),
       powerShell: resolve("pwsh.exe") ?? "powershell.exe",
+      ...(fork ? { fork } : {}),
     };
   }
 
@@ -60,6 +67,7 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
   const app = (name: string) => first(appFolders.map((folder) => p.join(folder, name)));
   const vsCode = app("Visual Studio Code.app");
   const rider = app("Rider.app");
+  const fork = app("Fork.app");
   const terminal =
     first(["/System/Applications/Utilities/Terminal.app", "/Applications/Utilities/Terminal.app"]) ?? "Terminal";
   return {
@@ -67,5 +75,6 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
     terminal,
     powerShell: "pwsh",
     ...(rider ? { rider } : {}),
+    ...(fork ? { fork } : {}),
   };
 }

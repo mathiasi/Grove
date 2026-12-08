@@ -50,6 +50,7 @@ The action panel (Ctrl+K / ⌘K) also has:
 | Open worktree (or folder) in Explorer / Finder             | Ctrl+Shift+E | ⌘⇧E   |
 | Open Terminal there (Windows Terminal / Terminal)          | Ctrl+Shift+T | ⌘⇧T   |
 | Open the worktree (or folder) in VS Code                   | Ctrl+Shift+V | ⌘⇧V   |
+| Open the worktree in Fork (in git, when Fork is installed) | Ctrl+Shift+F | ⌘⇧F   |
 | Copy path                                                  | Alt+Shift+C  | ⌘⌃C   |
 | Copy branch name                                           | Ctrl+Shift+B | ⌘⇧B   |
 | Run as administrator (`.exe .com .bat .cmd .ps1`, Windows) | Ctrl+Shift+A |       |

@@ -15,8 +15,9 @@ const RUNNABLE_EXTENSIONS = new Set([".exe", ".com", ".bat", ".cmd", ".ps1"]);
  *   2. else, for .sln/.slnx, the preferred Visual Studio (Windows) or Rider (macOS);
  *   3. else open it the way the OS does.
  * Then: the other Visual Studio installations, the other matching rules (file order), the
- * worktree (or folder) in Explorer/Finder, a terminal and VS Code, copy path, copy branch, and
- * run as administrator for programs and scripts (Windows). Folders get no file rules.
+ * worktree (or folder) in Explorer/Finder, a terminal and VS Code, the worktree in Fork (git
+ * only), copy path, copy branch, and run as administrator for programs and scripts (Windows).
+ * Folders get no file rules.
  */
 export function planActions(
   context: LaunchContext,
@@ -91,6 +92,15 @@ export function planActions(
       spec: windows
         ? { file: tools.vsCode, args: [target], cwd: target }
         : { file: target, args: [], shell: true, app: tools.vsCode },
+    });
+  }
+  if (tools.fork && context.inGit) {
+    actions.push({
+      kind: "fork",
+      title: "Open Worktree in Fork",
+      spec: windows
+        ? { file: tools.fork, args: [target], cwd: target }
+        : { file: target, args: [], shell: true, app: tools.fork },
     });
   }
 
