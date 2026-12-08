@@ -5,6 +5,10 @@ import { IndexSnapshot } from "./snapshot";
 const INDEX_FILE = "index.json";
 const LOCK_FILE = "scan.lock";
 const FORMAT_VERSION = 1;
+/** How often a running scan touches its lock file. */
+const LOCK_HEARTBEAT_MS = 5_000;
+/** A lock file not touched for this long was left by a scan that was stopped. */
+const LOCK_STALE_MS = 30_000;
 
 /** Reads and writes the index snapshot (index.json) in Grove's data folder. */
 export class IndexStore {
@@ -40,29 +44,54 @@ export class IndexStore {
   }
 
   /**
-   * Takes the scan lock so two commands (the open view and the background refresh) don't both
-   * run a full scan. A lock older than `staleMs` is taken over. Returns a release function, or
-   * null when another scan holds the lock.
+   * Takes the scan lock so two commands (a view's refresh and the background refresh) don't
+   * both run a full scan. While held, the lock file is touched every `heartbeatMs`. A lock not
+   * touched for `staleMs` belonged to a scan that was stopped (Raycast unloads a command
+   * without warning) and is taken over. The process id can't tell: every Raycast command runs
+   * in the same long-lived process. Returns a release function, or null when another scan
+   * holds the lock.
    */
-  tryLock(staleMs = 10 * 60_000): (() => void) | null {
+  tryLock(staleMs = LOCK_STALE_MS, heartbeatMs = LOCK_HEARTBEAT_MS): (() => void) | null {
     fs.mkdirSync(this.directory, { recursive: true });
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const fd = fs.openSync(this.lockPath, "wx");
         fs.writeSync(fd, JSON.stringify({ pid: process.pid, since: new Date().toISOString() }));
         fs.closeSync(fd);
-        return () => fs.rmSync(this.lockPath, { force: true });
+        const heartbeat = setInterval(() => {
+          try {
+            const now = new Date();
+            fs.utimesSync(this.lockPath, now, now);
+          } catch {
+            // Gone or unreadable: the next tryLock elsewhere decides.
+          }
+        }, heartbeatMs);
+        heartbeat.unref();
+        return () => {
+          clearInterval(heartbeat);
+          fs.rmSync(this.lockPath, { force: true });
+        };
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== "EEXIST") {
           throw e;
         }
-        const age = Date.now() - (fs.statSync(this.lockPath, { throwIfNoEntry: false })?.mtimeMs ?? 0);
-        if (age < staleMs) {
+        if (this.isLocked(staleMs)) {
           return null;
         }
         fs.rmSync(this.lockPath, { force: true });
       }
     }
     return null;
+  }
+
+  /** Whether a scan that is still running holds the lock. */
+  isLocked(staleMs = LOCK_STALE_MS): boolean {
+    const touched = fs.statSync(this.lockPath, { throwIfNoEntry: false })?.mtimeMs;
+    return touched !== undefined && Date.now() - touched < staleMs;
+  }
+
+  /** When index.json was last written (ms since the epoch), or 0 when there is none. */
+  savedMs(): number {
+    return fs.statSync(this.filePath, { throwIfNoEntry: false })?.mtimeMs ?? 0;
   }
 }

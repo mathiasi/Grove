@@ -9,7 +9,7 @@ import { isSameOrUnder, pathKey } from "../paths";
 import { CatalogScanner, FoundItem, ScanOptions } from "../scanner";
 import { VsRecentItem } from "../vs/recent";
 import { FreshnessReport } from "./freshness";
-import { IndexedItem, IndexSnapshot, isEmptySnapshot, writeTime } from "./snapshot";
+import { IndexedItem, IndexSnapshot, isEmptySnapshot, lastFullScan, writeTime } from "./snapshot";
 
 export interface BuildOptions {
   /** Visual Studio's recent solutions; leave out to not include them. */
@@ -42,7 +42,7 @@ export class IndexBuilder {
       rootEntries.set(pathKey(root.path), { root: root.path, entryIndex: root.entryIndex });
     }
     this.addVsRecent(items, rootEntries, classifier);
-    return this.assemble(items, rootEntries, classifier);
+    return this.assemble(items, rootEntries, classifier, Date.now());
   }
 
   /** Applies a freshness report. Falls back to a full scan when the catalog or config changed. */
@@ -101,7 +101,7 @@ export class IndexBuilder {
     }
 
     // Classifying every root afresh re-reads HEAD, which covers branch switches.
-    return this.assemble(items, rootEntries, classifier);
+    return this.assemble(items, rootEntries, classifier, lastFullScan(current));
   }
 
   private addVsRecent(
@@ -150,6 +150,7 @@ export class IndexBuilder {
     items: Map<string, IndexedItem>,
     rootEntries: Map<string, { root: string; entryIndex: number }>,
     classifier: GitClassifier,
+    fullScanMs: number,
   ): IndexSnapshot {
     const locations: Record<string, GitLocation> = {};
     for (const [key, { root }] of rootEntries) {
@@ -204,6 +205,7 @@ export class IndexBuilder {
       worktrees,
       folders,
       builtMs: Date.now(),
+      fullScanMs,
       configFingerprint: this.fingerprint,
     };
   }
