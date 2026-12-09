@@ -50,6 +50,7 @@ The action panel (Ctrl+K / ⌘K) also has:
 | Open worktree (or folder) in Explorer / Finder             | Ctrl+Shift+E | ⌘⇧E   |
 | Open Terminal there (Windows Terminal / Terminal)          | Ctrl+Shift+T | ⌘⇧T   |
 | Open the worktree (or folder) in VS Code                   | Ctrl+Shift+V | ⌘⇧V   |
+| Open the worktree in Fork (in git, when Fork is installed) | Ctrl+Shift+F | ⌘⇧F   |
 | Copy path                                                  | Alt+Shift+C  | ⌘⌃C   |
 | Copy branch name                                           | Ctrl+Shift+B | ⌘⇧B   |
 | Run as administrator (`.exe .com .bat .cmd .ps1`, Windows) | Ctrl+Shift+A |       |
@@ -134,7 +135,9 @@ On a catalog of about 250,000 folders and 340 worktree roots, a full scan takes 
 check on open about 20 ms, and a search keystroke a few milliseconds.
 
 `grove.log`, next to `grove.json`, records scans, failed launches and, for every Visual Studio
-switch, what the Running Object Table showed and which focus step worked.
+switch, what the Running Object Table showed and which focus step worked. On Windows, a running
+Fork opens the worktree but stays behind other windows, so Grove brings Fork's window to the
+front after Raycast hides; `grove.log` records which focus step worked there too.
 
 ## Development
 

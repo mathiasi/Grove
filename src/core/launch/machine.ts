@@ -4,7 +4,8 @@ import { findInstallations, VsInstallation } from "../vs/vswhere";
 import { findTools, Tools } from "./tools";
 
 const FILE_NAME = "tools.json";
-const VERSION = 1;
+/** Bumped when {@link Tools} gains a program, so an older lookup is redone at once. */
+const VERSION = 2;
 
 /** The lookup is redone when it is older than this, and on every manual refresh. */
 export const MACHINE_TOOLS_MAX_AGE_MS = 24 * 60 * 60_000;

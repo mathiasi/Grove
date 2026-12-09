@@ -5,6 +5,7 @@ import { LaunchAction } from "../core/launch/model";
 import { startProcess } from "../core/launch/process";
 import { fillUserEnvironment } from "./env";
 import { dataDir, errorText, groveLog } from "./grove";
+import { bringProgramToFront } from "./program-focus";
 import { keepInFront, switchToOpenSolution } from "./vs-switch";
 
 /** Raycast hiding itself can move the focus again; look once more after this long. */
@@ -53,6 +54,10 @@ export async function runAction(action: LaunchAction): Promise<void> {
   }
   recordLaunch(action);
   await closeMainWindow({ clearRootSearch: true });
+  if (action.focusProgram) {
+    await new Promise((r) => setTimeout(r, RECHECK_AFTER_HIDE_MS));
+    await bringProgramToFront(action.focusProgram);
+  }
 }
 
 function recordLaunch(action: LaunchAction): void {
