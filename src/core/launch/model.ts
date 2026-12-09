@@ -60,6 +60,7 @@ export type LaunchActionKind =
   | "explorer"
   | "terminal"
   | "vsCode"
+  | "fork"
   | "runAsAdmin"
   | "copyPath"
   | "copyBranch";
@@ -75,6 +76,11 @@ export interface LaunchAction {
   visualStudio?: VsInstallation;
   /** Set when running the action counts as launching the item (launch history). */
   historyPath?: string;
+  /**
+   * Windows: once started and Raycast has hidden, bring this program's main window to the front.
+   * For programs that hand the request to their running instance, which Windows keeps behind.
+   */
+  focusProgram?: string;
 }
 
 /** The machine's tools, as far as planning actions is concerned. */

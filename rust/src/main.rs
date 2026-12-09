@@ -2,7 +2,10 @@
 //! (`import { … } from "rust:../../rust"`): each call runs this program once with the function
 //! name as its argument and the JSON-encoded arguments on stdin.
 
+mod program;
 mod vs;
+
+use std::time::Duration;
 
 use raycast_rust_macros::raycast;
 use serde::Serialize;
@@ -38,5 +41,20 @@ fn ensure_foreground(window: u64) -> String {
     }
     let mut notes = Vec::new();
     vs::activate(window, &mut notes);
+    notes.join("; ")
+}
+
+/// Brings the main window of the running program named `program` ("Fork.exe") to the front,
+/// waiting up to `timeout_ms` for it to have one. Returns what was found and tried, for grove.log.
+#[raycast]
+fn bring_program_to_front(program: String, timeout_ms: u64) -> String {
+    let mut notes = Vec::new();
+    match program::find_main_window(&program, Duration::from_millis(timeout_ms)) {
+        Some(window) => {
+            notes.push(format!("window {window}"));
+            vs::activate(window, &mut notes);
+        }
+        None => notes.push(format!("no window after {timeout_ms} ms")),
+    }
     notes.join("; ")
 }

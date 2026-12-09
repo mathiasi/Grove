@@ -23,6 +23,7 @@ const ICONS: Record<LaunchActionKind, Image.ImageLike> = {
   explorer: Icon.Finder,
   terminal: Icon.Terminal,
   vsCode: Icon.CodeBlock,
+  fork: Icon.Tree,
   runAsAdmin: Icon.Shield,
   copyPath: Icon.Clipboard,
   copyBranch: Icon.CopyClipboard,
@@ -32,6 +33,7 @@ const SHORTCUTS: Partial<Record<LaunchActionKind, Keyboard.Shortcut>> = {
   explorer: shortcut("e"),
   terminal: shortcut("t"),
   vsCode: shortcut("v"),
+  fork: shortcut("f"),
   copyPath: Keyboard.Shortcut.Common.CopyPath,
   copyBranch: shortcut("b"),
   runAsAdmin: shortcut("a"),
@@ -83,7 +85,9 @@ export function ItemRow(props: {
 }
 
 export function PlannedAction({ action }: { action: LaunchAction }) {
-  const icon = ICONS[action.kind];
+  // Raycast has no git icon, so Fork's action shows Fork's own (Fork.exe, or Fork.app on macOS).
+  const icon =
+    action.kind === "fork" && action.spec ? { fileIcon: action.spec.app ?? action.spec.file } : ICONS[action.kind];
   const shortcut = SHORTCUTS[action.kind];
   if (action.copyText !== undefined) {
     return <Action.CopyToClipboard title={action.title} icon={icon} content={action.copyText} shortcut={shortcut} />;
