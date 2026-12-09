@@ -135,7 +135,9 @@ On a catalog of about 250,000 folders and 340 worktree roots, a full scan takes 
 check on open about 20 ms, and a search keystroke a few milliseconds.
 
 `grove.log`, next to `grove.json`, records scans, failed launches and, for every Visual Studio
-switch, what the Running Object Table showed and which focus step worked.
+switch, what the Running Object Table showed and which focus step worked. On Windows, a running
+Fork opens the worktree but stays behind other windows, so Grove brings Fork's window to the
+front after Raycast hides; `grove.log` records which focus step worked there too.
 
 ## Development
 

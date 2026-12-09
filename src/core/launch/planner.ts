@@ -98,9 +98,10 @@ export function planActions(
     actions.push({
       kind: "fork",
       title: "Open Worktree in Fork",
-      spec: windows
-        ? { file: tools.fork, args: [target], cwd: target }
-        : { file: target, args: [], shell: true, app: tools.fork },
+      // A running Fork opens the path itself but stays behind, so Grove brings it forward.
+      ...(windows
+        ? { spec: { file: tools.fork, args: [target], cwd: target }, focusProgram: tools.fork }
+        : { spec: { file: target, args: [], shell: true, app: tools.fork } }),
     });
   }
 

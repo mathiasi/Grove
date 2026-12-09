@@ -229,6 +229,7 @@ describe("planning on Windows", () => {
     expect(single(actions, "fork")).toMatchObject({
       title: "Open Worktree in Fork",
       spec: { file: windowsTools.fork, args: [worktree], cwd: worktree },
+      focusProgram: windowsTools.fork,
     });
     expect(single(actions, "copyPath").copyText).toBe(p("src/foo-wt/feature-x/src/App.sln"));
     expect(single(actions, "copyBranch").copyText).toBe("feature/x");
@@ -303,7 +304,11 @@ describe("planning on macOS", () => {
     expect(single(actions, "explorer")).toMatchObject({ title: "Open Worktree in Finder", spec: { file: worktree } });
     expect(single(actions, "terminal").spec).toEqual({ file: worktree, args: [], shell: true, app: macTools.terminal });
     expect(single(actions, "vsCode").spec).toEqual({ file: worktree, args: [], shell: true, app: macTools.vsCode });
-    expect(single(actions, "fork").spec).toEqual({ file: worktree, args: [], shell: true, app: macTools.fork });
+    expect(single(actions, "fork")).toEqual({
+      kind: "fork",
+      title: "Open Worktree in Fork",
+      spec: { file: worktree, args: [], shell: true, app: macTools.fork },
+    });
     expect(ofKind(actions, "runAsAdmin")).toEqual([]);
   });
 });
@@ -383,6 +388,18 @@ describe("finding programs", () => {
     expect(find([velopack, squirrel])).toBe(velopack);
     expect(find([squirrel])).toBe(squirrel);
     expect(find([])).toBeUndefined();
+  });
+
+  it("looks in the profile's AppData\\Local when LOCALAPPDATA is not set, as under Raycast", () => {
+    const fork = "C:\\Users\\someone\\AppData\\Local\\Fork\\current\\Fork.exe";
+    const code = "C:\\Users\\someone\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe";
+    const tools = findTools("win32", {
+      env: { PATH: "" },
+      home: "C:\\Users\\someone",
+      resolve: () => undefined,
+      exists: (f) => f === fork || f === code,
+    });
+    expect(tools).toMatchObject({ fork, vsCode: code });
   });
 
   it("finds apps in /Applications and ~/Applications on macOS", () => {

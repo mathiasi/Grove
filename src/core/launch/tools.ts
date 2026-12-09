@@ -20,6 +20,7 @@ export interface Tools {
 
 export interface FindToolsOptions {
   env?: NodeJS.ProcessEnv;
+  /** The user's profile folder. Default: os.homedir(). */
   home?: string;
   /** Finds a command on PATH. Default: {@link resolveExecutable}. */
   resolve?: (command: string) => string | undefined;
@@ -35,7 +36,9 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
 
   if (platform === "win32") {
     const p = path.win32;
-    const localAppData = envValue(env, "LOCALAPPDATA", platform);
+    // Raycast may start extensions without LOCALAPPDATA; it is under the user's profile anyway.
+    const localAppData =
+      envValue(env, "LOCALAPPDATA", platform) ?? p.join(options.home ?? os.homedir(), "AppData", "Local");
     let vsCode: string | undefined;
     const cmd = resolve("code");
     if (cmd) {
@@ -45,15 +48,13 @@ export function findTools(platform: NodeJS.Platform = process.platform, options:
     } else {
       const programFiles = envValue(env, "ProgramFiles", platform);
       vsCode = first([
-        ...(localAppData ? [p.join(localAppData, "Programs", "Microsoft VS Code", "Code.exe")] : []),
+        p.join(localAppData, "Programs", "Microsoft VS Code", "Code.exe"),
         ...(programFiles ? [p.join(programFiles, "Microsoft VS Code", "Code.exe")] : []),
       ]);
     }
     const terminal = resolve("wt.exe");
     // Fork 2.x installs with Velopack into Fork\current; older Squirrel installs put Fork.exe in Fork.
-    const fork = localAppData
-      ? first([p.join(localAppData, "Fork", "current", "Fork.exe"), p.join(localAppData, "Fork", "Fork.exe")])
-      : undefined;
+    const fork = first([p.join(localAppData, "Fork", "current", "Fork.exe"), p.join(localAppData, "Fork", "Fork.exe")]);
     return {
       ...(vsCode ? { vsCode } : {}),
       ...(terminal ? { terminal } : {}),
