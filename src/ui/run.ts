@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { LaunchHistory } from "../core/index/history";
 import { LaunchAction } from "../core/launch/model";
 import { startProcess } from "../core/launch/process";
+import { fillUserEnvironment } from "./env";
 import { dataDir, errorText, groveLog } from "./grove";
 import { bringProgramToFront } from "./program-focus";
 import { keepInFront, switchToOpenSolution } from "./vs-switch";
@@ -41,6 +42,8 @@ export async function runAction(action: LaunchAction): Promise<void> {
       error = `Could not open ${path.basename(spec.file)}: ${errorText(e)}`;
     }
   } else {
+    // Programs get the user's environment, not only the few variables Raycast passes on.
+    await fillUserEnvironment();
     error = await startProcess(spec);
   }
 

@@ -1,6 +1,8 @@
 import * as fs from "node:fs";
+import * as os from "node:os";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OpenWithRule } from "../src/core/config";
+import { missingEnv, parseEnvEntries } from "../src/core/env";
 import { GitLocation } from "../src/core/git/location";
 import { launchContext, LaunchAction, LaunchEnvironment } from "../src/core/launch/model";
 import { expandPlaceholders } from "../src/core/launch/placeholders";
@@ -10,7 +12,7 @@ import { quoteWindowsArg, splitPosixCommandLine, windowsCommandLine } from "../s
 import { resolveExecutable } from "../src/core/launch/resolve";
 import { loadMachineTools, MACHINE_TOOLS_MAX_AGE_MS, MachineTools, readMachineTools } from "../src/core/launch/machine";
 import { findTools, Tools } from "../src/core/launch/tools";
-import { expandEnv } from "../src/core/paths";
+import { envValue, expandEnv } from "../src/core/paths";
 import { ItemKind } from "../src/core/scanner";
 import { VsInstallation } from "../src/core/vs/vswhere";
 import { fakeAbsolute, TempDir } from "./helpers/temp";
@@ -208,6 +210,17 @@ describe("planning on Windows", () => {
   it("lets a default rule beat Visual Studio", () => {
     const actions = planActions(context("src/App.sln"), [rule("*.sln", "Rider", "rider64.exe", "{path}", true)], oneVs);
     expect(actions[0].title).toBe("Rider");
+  });
+
+  it("expands variables in a rule's command and working folder from the environment given", () => {
+    const tool = rule("*.txt", "Tool", "%LOCALAPPDATA%\\Tool\\tool.exe", "%NOPE% {name}", true, "%localappdata%\\Tool");
+    const env = { LOCALAPPDATA: "C:\\Users\\someone\\AppData\\Local" };
+    const actions = planActions(context("src/a.txt"), [tool], { ...oneVs, env });
+    expect(actions[0].spec).toEqual({
+      file: "C:\\Users\\someone\\AppData\\Local\\Tool\\tool.exe",
+      args: "%NOPE% a.txt",
+      cwd: "C:\\Users\\someone\\AppData\\Local\\Tool",
+    });
   });
 
   it("gives git items worktree actions and a branch to copy", () => {
@@ -442,6 +455,10 @@ describe("starting programs", () => {
   afterEach(() => temp.dispose());
 
   async function readDump(file: string): Promise<{ cwd: string; args: string[] }> {
+    return readJson(file);
+  }
+
+  async function readJson<T>(file: string): Promise<T> {
     const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
       try {
@@ -502,6 +519,20 @@ describe("starting programs", () => {
   it("reports a program that is not there", async () => {
     const message = await startProcess({ file: "grove-no-such-command-1f2e", args: [] }, { hidden: true });
     expect(message).toMatch(/^Could not start grove-no-such-command-1f2e: ./);
+  });
+
+  it.runIf(windows)("gives programs the user's variables that Raycast leaves out", async () => {
+    const out = temp.combine("env.json");
+    const raycast: NodeJS.ProcessEnv = { PATH: envValue(process.env, "PATH"), HOME: os.homedir(), SUPPORT_PATH: "x" };
+    const user = parseEnvEntries(Object.entries(process.env).map(([name, value]) => `${name}=${value}`));
+    const env = { ...raycast, ...missingEnv(raycast, user) };
+    const dumpEnv = `require("fs").writeFileSync(process.argv[1],JSON.stringify(process.env))`;
+    expect(await startProcess({ file: process.execPath, args: ["-e", dumpEnv, out] }, { env })).toBeUndefined();
+    const seen: NodeJS.ProcessEnv = await readJson(out);
+    for (const name of ["SystemRoot", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "ComSpec", "PATHEXT"]) {
+      expect(envValue(seen, name), name).toBe(envValue(process.env, name));
+    }
+    expect(seen.SUPPORT_PATH).toBe("x");
   });
 });
 

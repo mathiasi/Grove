@@ -91,4 +91,6 @@ export interface LaunchEnvironment {
   /** The "Preferred Visual Studio" preference: "newest", a major version or an instanceId. */
   preferredVisualStudio?: string;
   tools: Tools;
+  /** Variables for %VAR% / $VAR in open-with rules. Default: process.env. */
+  env?: NodeJS.ProcessEnv;
 }

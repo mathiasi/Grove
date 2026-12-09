@@ -1,6 +1,7 @@
 import { environment, LaunchProps, LaunchType, showHUD, showToast, Toast } from "@raycast/api";
 import { refreshIndex } from "./core/index/service";
 import { loadMachineTools } from "./core/launch/machine";
+import { fillUserEnvironment } from "./ui/env";
 import { dataDir, describeRefresh, errorText, groveLog, preferences } from "./ui/grove";
 import type { ScanReason } from "./ui/useGrove";
 
@@ -26,6 +27,8 @@ export default async function RefreshIndexCommand(props: LaunchProps<{ launchCon
     ? undefined
     : await showToast({ style: Toast.Style.Animated, title: "Rescanning Grove's catalog…" });
   try {
+    // %VAR% in catalog folders, the tool lookup and Visual Studio's recent list need the user's environment.
+    await fillUserEnvironment();
     const [result] = await Promise.all([
       refreshIndex(dir, { mode: "full", includeVsRecent: preferences().includeVsRecent }),
       loadMachineTools(dir, { force: true }).catch((e) => log.error("Looking up tools failed", e)),

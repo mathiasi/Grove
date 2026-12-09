@@ -2,6 +2,7 @@
 //! (`import { … } from "rust:../../rust"`): each call runs this program once with the function
 //! name as its argument and the JSON-encoded arguments on stdin.
 
+mod env;
 mod program;
 mod vs;
 
@@ -42,6 +43,14 @@ fn ensure_foreground(window: u64) -> String {
     let mut notes = Vec::new();
     vs::activate(window, &mut notes);
     notes.join("; ")
+}
+
+/// The user's own environment variables, as "NAME=value": what Windows sets up for a new logon
+/// (system and user variables, profile folders, SystemRoot and the rest). Raycast starts
+/// extensions with only a few of them, and the programs Grove starts need the others.
+#[raycast]
+fn user_environment() -> Result<Vec<String>, String> {
+    env::user_environment().map_err(|e| e.to_string())
 }
 
 /// Brings the main window of the running program named `program` ("Fork.exe") to the front,

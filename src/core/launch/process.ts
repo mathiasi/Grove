@@ -8,6 +8,8 @@ import { resolveExecutable } from "./resolve";
 
 /** Windows' code for "the user said no to the UAC prompt". */
 const ERROR_CANCELLED = 1223;
+/** What Windows starts as a program; other files (.py, .js, … through PATHEXT) open by file association. */
+const PROGRAM_EXTENSIONS = /\.(exe|com|cmd|bat)$/i;
 
 export interface StartOptions {
   env?: NodeJS.ProcessEnv;
@@ -19,9 +21,10 @@ export interface StartOptions {
  * Starts what a spec describes and leaves it running on its own. Resolves once it has started
  * (undefined) or failed (a message for the user: "Cancelled." when UAC was refused).
  *
- * Windows: programs found on PATH start directly with the command line exactly as built
- * (.cmd and .bat through cmd.exe); anything else (shell opens, elevation, and commands not on
- * PATH, which the shell may still find through App Paths) goes through PowerShell's Start-Process.
+ * Windows: programs found on PATH (.exe, .com, .cmd, .bat) start directly with the command line
+ * exactly as built (.cmd and .bat through cmd.exe); anything else (shell opens, elevation, other
+ * files such as scripts, and commands not on PATH, which the shell may still find through App
+ * Paths) goes through PowerShell's Start-Process.
  * macOS: shell opens use `open` (with -a for an app); programs get their arguments as a list.
  */
 export function startProcess(spec: LaunchSpec, options: StartOptions = {}): Promise<string | undefined> {
@@ -30,9 +33,10 @@ export function startProcess(spec: LaunchSpec, options: StartOptions = {}): Prom
 
 function startWindows(spec: LaunchSpec, options: StartOptions): Promise<string | undefined> {
   const env = childEnv(options.env);
-  const resolved = spec.shell || spec.admin ? undefined : resolveExecutable(spec.file, { env });
+  const found = spec.shell || spec.admin ? undefined : resolveExecutable(spec.file, { env });
+  const resolved = found && PROGRAM_EXTENSIONS.test(found) ? found : undefined;
   if (!resolved) {
-    return shellExecute(spec, env, options.hidden === true);
+    return shellExecute(found ? { ...spec, file: found } : spec, env, options.hidden === true);
   }
   const line = typeof spec.args === "string" ? spec.args.trim() : windowsCommandLine(spec.args);
   const cwd = existingFolder(spec.cwd);

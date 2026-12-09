@@ -11,6 +11,7 @@ import { loadMachineTools, MachineTools, readMachineTools } from "../core/launch
 import { LaunchEnvironment } from "../core/launch/model";
 import { findTools } from "../core/launch/tools";
 import { SearchIndex } from "../core/search";
+import { fillUserEnvironment } from "./env";
 import { dataDir, describeRefresh, errorText, groveLog, preferences } from "./grove";
 
 interface State {
@@ -47,6 +48,8 @@ const SCAN_WAIT_MS = 5 * 60_000;
 export function useGrove(): Grove {
   const [state, setState] = useState<State>(initialState);
   const [isLoading, setIsLoading] = useState(true);
+  /** process.env once the user's own variables are in it (Windows); until then, Raycast's. */
+  const [env, setEnv] = useState<NodeJS.ProcessEnv>();
   const busy = useRef(false);
   const mounted = useRef(true);
 
@@ -75,6 +78,10 @@ export function useGrove(): Grove {
       }
     };
     try {
+      await fillUserEnvironment();
+      if (mounted.current) {
+        setEnv((e) => e ?? { ...process.env });
+      }
       const machine = loadMachineTools(dir).then(
         (m) => mounted.current && setState((s) => ({ ...s, machine: m })),
         (e) => log.error("Looking up tools failed", e),
@@ -144,9 +151,10 @@ export function useGrove(): Grove {
       visualStudios: state.machine?.visualStudios ?? [],
       preferredVisualStudio: preferences().preferredVisualStudio,
       // Before the first lookup is saved, the quick part of it (no vswhere) will do.
-      tools: state.machine?.tools ?? findTools(),
+      tools: state.machine?.tools ?? findTools(process.platform, { env }),
+      ...(env ? { env } : {}),
     }),
-    [state.machine],
+    [state.machine, env],
   );
   const rescan = useCallback(() => void refresh("rescan"), [refresh]);
 
