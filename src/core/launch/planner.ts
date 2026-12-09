@@ -36,7 +36,7 @@ export function planActions(
 
   // Enter
   if (defaultRule) {
-    actions.push(fromRule(defaultRule, context, platform));
+    actions.push(fromRule(defaultRule, context, environment));
   } else if (isSolution && preferredVs) {
     actions.push(openInVisualStudio(preferredVs, context));
   } else if (isSolution && !windows && tools.rider) {
@@ -65,7 +65,7 @@ export function planActions(
 
   // The other matching rules, in file order.
   for (const rule of matchingRules.filter((r) => r !== defaultRule)) {
-    actions.push(fromRule(rule, context, platform));
+    actions.push(fromRule(rule, context, environment));
   }
 
   const place = context.inGit ? "Worktree" : "Folder";
@@ -124,8 +124,9 @@ function openInVisualStudio(vs: VsInstallation, context: LaunchContext): LaunchA
 }
 
 /** Placeholders everywhere; environment variables in the command and working folder, not the arguments. */
-function fromRule(rule: OpenWithRule, context: LaunchContext, platform: NodeJS.Platform): LaunchAction {
-  const expand = (text: string) => expandEnv(expandPlaceholders(text, context), { platform });
+function fromRule(rule: OpenWithRule, context: LaunchContext, environment: LaunchEnvironment): LaunchAction {
+  const { platform, env } = environment;
+  const expand = (text: string) => expandEnv(expandPlaceholders(text, context), { platform, env });
   return {
     kind: "rule",
     title: rule.name,
